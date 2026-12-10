@@ -1,5 +1,7 @@
 import test from 'node:test';
-import { WGS84, geodeticToEcef, ecefToGeodetic, surfaceNormal, createGeodeticBasis } from '../engine/universe/coordinates/earth-wgs84.js';
+import { WGS84 } from '../engine/universe/coordinates/earth-wgs84.js';
+import { createEllipsoidCoordinates } from '../engine/world/coordinates/ellipsoid.js';
+const {geodeticToEcef,ecefToGeodetic,surfaceNormal,createGeodeticBasis}=createEllipsoidCoordinates(WGS84);
 import { createLocalFrame as createFrame, worldVectorToLocal as ecefVectorToLocal, localVectorToWorld as localVectorToEcef, worldToLocal as ecefToLocal, localToWorld as localToEcef } from '../engine/world/coordinates/local-frame.js';
 const createLocalFrame = point => createFrame(createGeodeticBasis(point));
 const geodeticToLocal = (point, frame) => ecefToLocal(geodeticToEcef(point), frame);
