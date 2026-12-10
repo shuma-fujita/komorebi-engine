@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { WGS84, geodeticToEcef, ecefToGeodetic, surfaceNormal, createLocalFrame, ecefVectorToLocal, localVectorToEcef, ecefToLocal, localToEcef, geodeticToLocal, localToGeodetic } from '../coordinates/wgs84.js';
+import { WGS84, geodeticToEcef, ecefToGeodetic, surfaceNormal, createGeodeticBasis } from '../coordinates/earth-wgs84.js';
 
 function runCases(){
   let checks=0;
@@ -36,38 +36,15 @@ function runCases(){
       }
     }
   }
-  const origin={latitude:35.78444,longitude:139.90061,height:0};
-  const frame=createLocalFrame(origin);
-  vec(geodeticToLocal(origin,frame),{x:0,y:0,z:0},1e-9,"local origin");
-  vec(geodeticToLocal({...origin,height:123},frame),{x:0,y:123,z:0},1e-8,"local height");
-  vec(ecefVectorToLocal(surfaceNormal(origin),frame),{x:0,y:1,z:0},1e-12,"normal up");
-  const eq=createLocalFrame({latitude:0,longitude:0});
-  vec(localVectorToEcef({x:1,y:2,z:3},eq),{x:2,y:1,z:-3},1e-12,"east up south axes");
-  // On the equator the WGS84 section is a circle of radius 6378137 m.
-  // At 1 km arc distance its sagitta is about 7.839 cm.
-  const curve=geodeticToLocal({latitude:0,longitude:1000/6378137*180/Math.PI},eq);
-  near(curve.y,-0.0783928,1e-6,"equatorial curvature");
-  near(curve.x,999.9999959,1e-5,"equatorial arc projection");
-  for(const latitude of [-90,-45,0,35.78444,90]){
-    const f=createLocalFrame({latitude,longitude:139.90061});
-    const v={x:1000,y:200,z:-1000};
-    vec(ecefVectorToLocal(localVectorToEcef(v,f),f),v,1e-9,"vector round trip");
-    vec(ecefToLocal(localToEcef(v,f),f),v,1e-8,"position round trip");
-    vec(ecefVectorToLocal(surfaceNormal({latitude,longitude:139.90061}),f),{x:0,y:1,z:0},1e-12,"normal at latitude");
-  }
-  const border={latitude:35.79,longitude:139.911,height:12};
-  const other=createLocalFrame({latitude:35.78444,longitude:139.922});
-  vec(localToEcef(geodeticToLocal(border,frame),frame),localToEcef(geodeticToLocal(border,other),other),1e-8,"same point across local frames");
-  const back=localToGeodetic(geodeticToLocal(border,frame),frame);
-  near(back.latitude,border.latitude,1e-9,"local inverse latitude");
-  near(back.longitude,border.longitude,1e-9,"local inverse longitude");
-  near(back.height,border.height,1e-6,"local inverse height");
+  const basis=createGeodeticBasis({latitude:0,longitude:0});
+  vec(basis.origin,{x:6378137,y:0,z:0},1e-7,"basis origin");
+  vec(basis.up,surfaceNormal({latitude:0,longitude:0}),1e-12,"basis up");
+  vec(basis.east,{x:0,y:1,z:0},1e-12,"basis east");
+  vec(basis.south,{x:0,y:0,z:-1},1e-12,"basis south");
   rejects(()=>geodeticToEcef({latitude:91,longitude:0}),"latitude");
   rejects(()=>geodeticToEcef({latitude:0,longitude:181}),"longitude");
   rejects(()=>geodeticToEcef({latitude:0,longitude:0,height:Infinity}),"height");
   rejects(()=>ecefToGeodetic({x:0,y:0,z:0}),"centre");
-  rejects(()=>ecefToLocal({x:NaN,y:0,z:0},frame),"nonfinite vector");
   return checks;
 }
-
-test('WGS84 reference points, inverse, local frames, curvature and validation',()=>{runCases();});
+test('WGS84 reference points, inverse, basis and validation',()=>{runCases();});

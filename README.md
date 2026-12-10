@@ -13,3 +13,5 @@ Controllerの既存入力3クラスを独立領域へ移管。旧パスは同一
 World分離: 衝突・移動・物体/シーン管理8モジュールを独立領域へ移管。旧Coreはカメラ混在の統合試作として互換領域に保留。Controller分離Actions成功（48536704430）。次はGraphics分離。
 
 Graphics分離: camera/ と renderer/ の全24モジュールを同一Git blobで移管。旧パスは互換export、既存描画テストはGraphicsに移管し旧テスト入口も維持。World分離Actions成功（48537162073）。次はUniverse境界整理。
+
+Universe境界整理: 地球固有のWGS84・基準軸はUniverse、任意直交座標の変換はWorld。旧WGS84 APIは一時互換ファサード。既存統合テスト全件維持、各領域単独テスト追加。Graphics分離Actions成功（48537633212）。次は利用側再接続。

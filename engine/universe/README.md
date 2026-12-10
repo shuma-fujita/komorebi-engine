@@ -1,24 +1,9 @@
 # Universe Engine
 
-地球・宇宙に関する独立した計算モジュール。WGS84座標変換、局所座標系、地表面法線、将来の地球自転・公転および太陽・月・恒星の計算を担当する。ゲーム固有データやWebGL/Three.jsには依存しない。
+地球・天体の形状、地球固定座標、地表法線・基準軸を供給する独立した計算モジュール。将来は自転・公転・軌道を扱う。
 
-## 7-B: WGS84座標基盤
+`coordinates/earth-wgs84.js` が正本。WGS84定数、緯度経度（度）・楕円体高（m）とECEFの相互変換、地表法線、`createGeodeticBasis`（ECEF原点と東・上・南の軸）を提供。従来の倍精度計算と逆変換の対象範囲を維持する。
 
-`coordinates/wgs84.js` は外部依存のないES module。緯度・経度は度（緯度±90、経度±180）、高さ・距離はm、楕円体高0mを基準とする。標高モデル・地形・地球の回転は未実装。
+ローカル座標への位置・方向変換はWorld Engineへ移管。利用側が基準軸を受け渡すため、正本同士に直接依存はない。旧 `coordinates/wgs84.js` は移行中のみ両者を接続する互換ファサードで、利用側の移行後に整理する。
 
-- `WGS84`: 長半径、短半径、扁平率、第一離心率の二乗。
-- `geodeticToEcef` / `ecefToGeodetic`: {latitude,longitude,height} と地球固定直交座標 {x,y,z} の相互変換。逆変換は地表近傍・外部向けで、深部は対象外。極の経度は任意（軸上では0）。
-- `surfaceNormal`: 地理緯度・経度に対する単位楕円体法線（ECEF）。重力の下方向はその逆。
-- `createLocalFrame`: 基準地点のECEF原点と東・上・南の単位軸。不変オブジェクト。
-- `ecefToLocal` / `localToEcef`: 位置変換。ローカルは右手系、+X東、+Y上、+Z南。
-- `ecefVectorToLocal` / `localVectorToEcef`: 方向ベクトル変換（原点の平行移動なし）。
-- `geodeticToLocal` / `localToGeodetic`: 上記を組み合わせた位置変換。
-
-座標計算は倍精度。描画に巨大なECEF座標を直接渡さず、局所座標を使用する。フレームを変更する場合は共通ECEFを経由する。地図生成・固定Engine・時計にはまだ接続しない。
-
-```sh
-cd engine/universe
-npm test
-```
-
-基準点、緯度経度高さの往復、局所座標の向き、曲率、異なる原点の整合、入力検証をテストする。
+`npm test` で地球形状・座標契約を検証。従来の曲率・局所座標を含む統合テストは旧3dに移管し全件維持。

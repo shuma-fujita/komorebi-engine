@@ -12,3 +12,5 @@
 - [World Engine](world/README.md)：独立した空間・物体・運動・衝突管理。旧3dから互換exportを提供。
 
 - [Graphics Engine](graphics/README.md)：カメラ・描画・照明・深度精度。旧3dから互換exportを提供。
+
+Universe/Worldの座標境界: Universeは天体固有の形状・基準軸を供給し、Worldはその軸を使うローカル変換を担当。旧WGS84入口のみ一時互換接続。
