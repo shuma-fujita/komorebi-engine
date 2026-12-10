@@ -30,3 +30,23 @@ export function localToWorld(point,frame){
   return {x:v.x+o.x,y:v.y+o.y,z:v.z+o.z};
 }
 
+// Express a rigid frame in another frame without changing its world pose.
+// The axis names are local X/Y/Z labels, not a requirement to face east.
+export function frameToLocal(frame,reference){
+  return createLocalFrame({
+    origin:worldToLocal(frame.origin,reference),
+    east:worldVectorToLocal(frame.east,reference),
+    up:worldVectorToLocal(frame.up,reference),
+    south:worldVectorToLocal(frame.south,reference)
+  });
+}
+
+// Compose a child pose expressed in its parent's coordinates.
+export function frameToWorld(frame,reference){
+  return createLocalFrame({
+    origin:localToWorld(frame.origin,reference),
+    east:localVectorToWorld(frame.east,reference),
+    up:localVectorToWorld(frame.up,reference),
+    south:localVectorToWorld(frame.south,reference)
+  });
+}
