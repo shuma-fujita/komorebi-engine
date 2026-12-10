@@ -20,7 +20,7 @@ test("A releases only the requested descriptor once and can prepare it again",()
 test("B protects all scene users, releases only the retired descriptor once and recreates it",()=>{
   const r=new MeshRendererB(), d={positions:[0,0,0],normals:[0,1,0],colors:[1,1,1]}, other={...d};
   let disposed=0;
-  r.THREE={BufferGeometry:class{setAttribute(){} computeBoundingSphere(){} dispose(){disposed++;}},Float32BufferAttribute:class{}};
+  r.THREE={BufferGeometry:class{setAttribute(){} computeBoundingSphere(){} dispose(){disposed++;}},Float32BufferAttribute:class{constructor(array,itemSize){this.array=new Float32Array(array);this.itemSize=itemSize;}}};
   const first=r.geometryFor(d), second=r.geometryFor(other);
   r.meshes.set("one",{geometry:first,userData:{geometryDescriptor:d}});
   r.meshes.set("two",{geometry:first,userData:{geometryDescriptor:d}});

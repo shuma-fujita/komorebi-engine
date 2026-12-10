@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { InputManager } from "../input/InputManager.js";
+import { DualStickAdapter } from "../input/DualStickAdapter.js";
 
 test("InputManager normalizes axes and maps reset to boolean", () => {
   const input = new InputManager({
@@ -44,11 +45,6 @@ test("clear and dispose release adapter and return neutral input", () => {
     moveX: 0, moveY: 0, cameraX: 0, cameraY: 0, reset: false
   });
 });
-
-import test from "node:test";
-import assert from "node:assert/strict";
-import { InputManager } from "../input/InputManager.js";
-import { DualStickAdapter } from "../input/DualStickAdapter.js";
 
 class FakeElement {
   constructor() { this.listeners = new Map(); this.style = {}; this.captured = new Set(); }
