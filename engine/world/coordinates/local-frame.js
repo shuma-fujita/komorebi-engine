@@ -50,3 +50,25 @@ export function frameToWorld(frame,reference){
     south:localVectorToWorld(frame.south,reference)
   });
 }
+
+// Packed numeric arrays for bulk geometry placement. The anchor is the
+// source chart origin (x,0,z); the destination pose keeps the legacy chart
+// coordinates x/y/z and three local unit axes. No map or object dependency.
+export function rotatePoseVector(p,v){
+ if(!p)return v;
+ return p.east.map((e,i)=>e*v[0]+p.up[i]*v[1]+p.south[i]*v[2]);
+}
+export function transformPosePoint(p,v){
+ if(!p)return v;
+ const q=rotatePoseVector(p,[v[0]-p.x,v[1],v[2]-p.z]);
+ return [q[0]+p.x,q[1]+p.y,q[2]+p.z];
+}
+export function inversePoseVector(p,v){
+ if(!p)return v;
+ return [p.east,p.up,p.south].map(a=>a[0]*v[0]+a[1]*v[1]+a[2]*v[2]);
+}
+export function inversePosePoint(p,v){
+ if(!p)return v;
+ const q=inversePoseVector(p,[v[0]-p.x,v[1]-p.y,v[2]-p.z]);
+ return [q[0]+p.x,q[1],q[2]+p.z];
+}
