@@ -1,3 +1,4 @@
+import {itemRotation,inverseRotate} from "./RenderPose.js";
 import { castsDirectionalShadow } from "./ShadowCasters.js";
 export const SHADOW_VOLUME_BIAS_METERS=0.15;
 export class ShadowVolumePass {
@@ -15,10 +16,10 @@ export class ShadowVolumePass {
       attribute vec4 aVolume;
       uniform mat4 uMatrix;
       uniform vec3 uOffset,uDirection;
-      uniform float uYaw,uVolumeBias;
+      uniform mat3 uRotation;
+      uniform float uVolumeBias;
       void main(){
-        float c=cos(uYaw),s=sin(uYaw);
-        vec3 p=vec3(c*aVolume.x+s*aVolume.z,aVolume.y,-s*aVolume.x+c*aVolume.z)+uOffset;
+        vec3 p=uRotation*aVolume.xyz+uOffset;
         p-=uDirection*(uVolumeBias+100000.0*aVolume.w);
         gl_Position=uMatrix*vec4(p,1.0);
       }`,`precision mediump float;void main(){gl_FragColor=vec4(0.0);}`);
@@ -26,13 +27,13 @@ export class ShadowVolumePass {
       `precision mediump float;void main(){gl_FragColor=vec4(0.0);}`);
     this.shadows={program,mark,position:gl.getAttribLocation(program,"aVolume"),
       matrix:gl.getUniformLocation(program,"uMatrix"),offset:gl.getUniformLocation(program,"uOffset"),
-      direction:gl.getUniformLocation(program,"uDirection"),bias:gl.getUniformLocation(program,"uVolumeBias"),yaw:gl.getUniformLocation(program,"uYaw"),
+      direction:gl.getUniformLocation(program,"uDirection"),bias:gl.getUniformLocation(program,"uVolumeBias"),rotation:gl.getUniformLocation(program,"uRotation"),
       corner:gl.getAttribLocation(mark,"aCorner")};
   }
 
   volumeFor(obj,dir,k){
-    const gl=this.gl,g=obj.geometry,yaw=obj.yaw||0,c=Math.cos(yaw),s=Math.sin(yaw);
-    const local=[c*dir[0]-s*dir[2],dir[1],s*dir[0]+c*dir[2]];
+    const gl=this.gl,g=obj.geometry;
+    const local=inverseRotate(itemRotation(obj),dir);
     let pair=this.volumeCache.get(g);
     if(!pair){pair=[];this.volumeCache.set(g,pair);}
     let entry=pair[k];
@@ -64,7 +65,7 @@ export class ShadowVolumePass {
     for(const obj of objects){
       if(!castsDirectionalShadow(obj)||obj.surface)continue;
       const e=this.volumeFor(obj,dir,k);if(!e.count)continue;
-      gl.uniform3fv(sh.offset,obj.position);gl.uniform1f(sh.yaw,obj.yaw||0);
+      gl.uniform3fv(sh.offset,obj.position);gl.uniformMatrix3fv(sh.rotation,false,itemRotation(obj));
       gl.bindBuffer(gl.ARRAY_BUFFER,e.buffer);gl.vertexAttribPointer(sh.position,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,e.count);
     }

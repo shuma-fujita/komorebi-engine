@@ -1,3 +1,4 @@
+import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_GLSL} from './Atmosphere.js';
 // A directional sun is projected at infinity, independent of camera translation.
 // The disc is deliberately enlarged for readability.
@@ -22,7 +23,7 @@ export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=
  if(!(aspect>0))return null;
  const forward=unit(camera.target.map((v,i)=>v-camera.eye[i]));
  if(!forward)return null;
- const right=unit(cross(forward,[0,1,0]))??[1,0,0],up=cross(right,forward);
+ const {right,up}=cameraBasis(camera);
  const depth=dot(direction,forward);
  if(depth<=1e-6)return null;
  const f=1/Math.tan(camera.fovDegrees*Math.PI/360);

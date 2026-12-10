@@ -1,3 +1,4 @@
+import {cameraBasis} from "./RenderPose.js";
 /**
  * Renderer B / mesh profile. Three.js-backed, game-independent.
  * Consumes the SAME MeshRenderSnapshot object as MeshRendererA.
@@ -381,6 +382,7 @@ export class MeshRendererB {
     const {eye,target,near,far,fovDegrees}=snapshot.camera;
     this.resize();
     this.camera.position.set(...eye);
+    if(snapshot.camera.up){const basis=cameraBasis(snapshot.camera);this.camera.up.set(...(basis?.up??snapshot.camera.up));}else this.camera.up.set(0,1,0);
     this.camera.lookAt(...target);
     this.camera.near=near;this.camera.far=far;this.camera.fov=fovDegrees;
     this.camera.updateProjectionMatrix();
@@ -407,7 +409,7 @@ export class MeshRendererB {
         this.meshes.set(item.id,mesh);
       }
       mesh.position.set(...item.position);
-      mesh.rotation.set(0,item.yaw||0,0);
+      if(item.rotation){const m=item.rotation;const matrix=this.poseMatrix??(this.poseMatrix=new this.THREE.Matrix4());matrix.set(m[0],m[3],m[6],0,m[1],m[4],m[7],0,m[2],m[5],m[8],0,0,0,0,1);mesh.quaternion.setFromRotationMatrix(matrix);}else mesh.rotation.set(0,item.yaw||0,0);
       if(item.surface?.glow){
         const g=item.surface.glow,u=mesh.material.uniforms;u.uImage.value=item.surface.texture;u.uGlowTint.value.set(...g.tint);u.uGlowStrength.value=g.strength;
         mesh.visible=this.nightEmissionEnabled&&item.visible;continue;

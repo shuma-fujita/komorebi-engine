@@ -1,3 +1,4 @@
+import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_GLSL} from "./Atmosphere.js";
 
 // Sky-path quads are composited onto the atmosphere BEFORE solid scene meshes.
@@ -74,10 +75,10 @@ export function createSkyGuideProjector(tracks){
   if(!(w>0&&h>0))return null;
   const forward=unit(camera.target.map((v,i)=>v-camera.eye[i]));
   if(!forward)return tracks.map(t=>({color:t.color,vertices:new Float32Array(0)}));
-  const key=[w,h,camera.fovDegrees,...forward].map(v=>Math.round(v*1e5)/1e5).join(",");
+  const key=[w,h,camera.fovDegrees,...forward,...(camera.up??[0,1,0])].map(v=>Math.round(v*1e5)/1e5).join(",");
   if(key===cachedKey)return null;
   cachedKey=key;
-  const right=unit(cross(forward,[0,1,0]))??[1,0,0],up=cross(right,forward);
+  const {right,up}=cameraBasis(camera);
   const f=h/(2*Math.tan(camera.fovDegrees*Math.PI/360));
   return tracks.map(t=>({color:t.color,vertices:vertices(t,forward,right,up,f,w,h)}));
  };

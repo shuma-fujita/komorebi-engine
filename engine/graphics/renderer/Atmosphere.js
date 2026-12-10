@@ -1,3 +1,4 @@
+import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
 // Lightweight analytic single-scattering approximation in display RGB.
 // No clock, world geometry, textures, ray marching or per-pixel loops.
@@ -7,7 +8,7 @@ const unit=a=>{const n=Math.hypot(...a);return n>1e-9?a.map(v=>v/n):null;};
 export function skyCamera(camera,aspect){
  const forward=unit(camera.target.map((v,i)=>v-camera.eye[i]));
  if(!forward||!(aspect>0))return null;
- const right=unit(cross(forward,[0,1,0]))??[1,0,0],up=cross(right,forward);
+ const {right,up}=cameraBasis(camera);
  const t=Math.tan(camera.fovDegrees*Math.PI/360);
  return {forward,right:right.map(v=>v*t*aspect),up:up.map(v=>v*t)};
 }

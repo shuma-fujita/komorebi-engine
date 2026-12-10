@@ -1,3 +1,4 @@
+import {itemRotation,cameraBasis} from "./RenderPose.js";
 /**
  * Renderer A / mesh profile. Independent raw WebGL1 backend.
  * Input, Camera, Core and game-specific entities are NOT imported here.
@@ -64,16 +65,14 @@ export class MeshRendererA {
       uniform mat4 uViewProjection;
       uniform mat4 uView;
       uniform vec3 uOffset;
-      uniform float uYaw;
+      uniform mat3 uRotation;
       varying vec3 vColor;
       varying float vHaze;
       varying float vFogDepth;
       void main() {
-        float co=cos(uYaw), si=sin(uYaw);
-        vec3 world=vec3(co*aPosition.x+si*aPosition.z,aPosition.y,
-                        -si*aPosition.x+co*aPosition.z)+uOffset;
+        vec3 world=uRotation*aPosition+uOffset;
         gl_Position=uViewProjection*vec4(world,1.);
-        vec3 normal=vec3(co*aNormal.x+si*aNormal.z,aNormal.y,-si*aNormal.x+co*aNormal.z);
+        vec3 normal=uRotation*aNormal;
         vColor=aColor;
         vNormal=normal;
         vUV=aUV;
@@ -157,7 +156,7 @@ export class MeshRendererA {
       fogDensity:gl.getUniformLocation(p,"uFogDensity"),
       fogColor:gl.getUniformLocation(p,"uFogColor"),
       offset:gl.getUniformLocation(p,"uOffset"),
-      yaw:gl.getUniformLocation(p,"uYaw"),
+      rotation:gl.getUniformLocation(p,"uRotation"),
       opacity:gl.getUniformLocation(p,"uOpacity")
     };
     gl.enable(gl.BLEND);
@@ -338,7 +337,7 @@ export class MeshRendererA {
   draw(object) {
     const gl=this.gl,l=this.location,entry=this.prepare(object.geometry);
     gl.uniform3fv(l.offset,object.position);
-    gl.uniform1f(l.yaw,object.yaw||0);
+    gl.uniformMatrix3fv(l.rotation,false,itemRotation(object));
     gl.uniform1f(l.opacity,object.opacity);
     const surface=object.surface,glow=surface?.glow;
     gl.uniform1i(l.glow,glow?1:0);
@@ -368,7 +367,7 @@ export class MeshRendererA {
       throw new TypeError("Renderer A expects a MeshRenderSnapshot");
     }
     const gl=this.gl,aspect=this.resize(),cam=snapshot.camera;
-    const view=look(cam.eye,cam.target);
+    const view=look(cam.eye,cam.target,cam.up);
     const matrix=multiply(
       infinitePerspective(cam.fovDegrees*Math.PI/180,aspect,cam.near),view
     );
@@ -485,7 +484,9 @@ function makeProgram(gl,vs,fs){
   }
   return p;
 }
-function look(eye,target){
+function look(eye,target,up){
+  if(up){const basis=cameraBasis({eye,target,up});if(basis){const x=basis.right,y=basis.up,z=basis.forward.map(v=>-v);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-x.reduce((s,v,i)=>s+v*eye[i],0),-y.reduce((s,v,i)=>s+v*eye[i],0),-z.reduce((s,v,i)=>s+v*eye[i],0),1]);}}
+
   const normalize=a=>{const m=Math.hypot(...a)||1;return a.map(x=>x/m)};
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const z=normalize(eye.map((v,i)=>v-target[i]));

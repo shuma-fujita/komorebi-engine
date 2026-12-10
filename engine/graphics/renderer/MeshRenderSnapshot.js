@@ -1,3 +1,4 @@
+import {validateRotation,validateCameraUp} from "./RenderPose.js";
 /**
  * Mesh RenderSnapshot v1: backend-neutral, frame-identical draw data.
  * Static vertex geometry is created once and shared across all frames/backends.
@@ -51,6 +52,7 @@ export function createMeshRenderSnapshot({ frameId, camera, objects } = {}) {
       id:item.id, shape:"mesh", geometry:item.geometry,
       position:Object.freeze([...item.position]),
       yaw:Number.isFinite(item.yaw)?item.yaw:0,
+      ...(item.rotation===undefined?{}:{rotation:validateRotation(item.rotation)}),
       opacity,visible:item.visible!==false
     });
   });
@@ -63,6 +65,7 @@ export function createMeshRenderSnapshot({ frameId, camera, objects } = {}) {
     version:MESH_SNAPSHOT_VERSION,frameId,
     camera:Object.freeze({
       eye:Object.freeze([...camera.eye]),target:Object.freeze([...camera.target]),
+      ...(camera.up===undefined?{}:{up:validateCameraUp(camera.up)}),
       fovDegrees,near,far
     }),
     objects:Object.freeze(items)

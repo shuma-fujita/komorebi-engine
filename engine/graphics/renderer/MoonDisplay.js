@@ -1,3 +1,4 @@
+import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_GLSL} from './Atmosphere.js';
 // Analytic sphere at sky distance: two triangles, no texture or extra scene pass.
 // Its visible hemisphere normals are reconstructed per pixel. The only
@@ -22,9 +23,7 @@ export function projectMoon(camera,aspect,moon){
  if(!moon)return null;
  const p=projectCelestial(camera,aspect,moon.direction,Math.tan(moon.angularRadius));
  if(!p)return null;
- const forward=unit(camera.target.map((v,i)=>v-camera.eye[i]));
- const rawRight=cross(forward,[0,1,0]);
- const cameraRight=Math.hypot(...rawRight)>1e-9?unit(rawRight):[1,0,0];
+ const cameraRight=cameraBasis(camera).right;
  // The displayed sphere normal faces the observer at the disc center.
  const towardViewer=moon.direction.map(v=>-v);
  const rawTangent=cross(moon.direction,cross(cameraRight,moon.direction));
