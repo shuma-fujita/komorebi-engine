@@ -14,10 +14,12 @@ test("InputManager normalizes axes and maps reset to boolean", () => {
 
 test("pause clears input and polling remains neutral until resume", () => {
   let clears = 0;
-  const input = new InputManager({
+  const adapter = {
     poll: () => ({ moveX: 1 }),
-    clear: () => { clears += 1; }
-  });
+    clear: () => { clears += 1; },
+    pause() { this.clear(); }
+  };
+  const input = new InputManager(adapter);
   input.pause();
   assert.equal(clears, 1);
   assert.deepEqual(input.poll(), {
