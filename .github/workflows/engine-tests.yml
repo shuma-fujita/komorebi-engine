@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [3d, universe]
+        engine: [3d, universe, controller]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

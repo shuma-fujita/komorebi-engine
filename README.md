@@ -5,3 +5,7 @@ Komorebiの汎用Engine基盤。旧 [Komorebi](https://github.com/shuma-fujita/k
 目標構成：Universe（orbit）、World（globe）、Graphics（monitor）、Controller（gamepad-2）。初回移行は既存の `engine/3d/` と `engine/universe/` の構造を維持し、再編は別工程とする。
 
 深度精度: renderer/AdaptiveNearPlane.js はカメラと呼び出し側の高度ポリシー・保護球からnearを決める汎用描画処理。将来Graphicsへ移管。ゲーム固有寸法・地物配置・カメラ操作はEngineに持ち込まない。
+
+## 4領域への段階移行
+
+Controllerの既存入力3クラスを独立領域へ移管。旧パスは同一実装への互換exportとして保持。深度精度共通化はユーザー実機PASS済み。次はWorld、Graphics、Universeの境界整理。全体移行後に利用側の固定参照を更新し実機検証、旧3d廃止はその後。性能評価・専用Labなし。
