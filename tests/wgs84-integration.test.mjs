@@ -1,5 +1,9 @@
 import test from 'node:test';
-import { WGS84, geodeticToEcef, ecefToGeodetic, surfaceNormal, createLocalFrame, ecefVectorToLocal, localVectorToEcef, ecefToLocal, localToEcef, geodeticToLocal, localToGeodetic } from '../../universe/coordinates/wgs84.js';
+import { WGS84, geodeticToEcef, ecefToGeodetic, surfaceNormal, createGeodeticBasis } from '../engine/universe/coordinates/earth-wgs84.js';
+import { createLocalFrame as createFrame, worldVectorToLocal as ecefVectorToLocal, localVectorToWorld as localVectorToEcef, worldToLocal as ecefToLocal, localToWorld as localToEcef } from '../engine/world/coordinates/local-frame.js';
+const createLocalFrame = point => createFrame(createGeodeticBasis(point));
+const geodeticToLocal = (point, frame) => ecefToLocal(geodeticToEcef(point), frame);
+const localToGeodetic = (point, frame) => ecefToGeodetic(localToEcef(point, frame));
 
 function runCases(){
   let checks=0;

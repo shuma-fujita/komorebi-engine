@@ -1,3 +1,12 @@
 # Graphics Engine
 
-カメラ、描画スナップショット、WebGL/Three.js描画、材質・発光・照明・影・大気・天体表示、深度精度を担当。旧3d/camera・rendererの実装を同一blobで移管。World・Controller・Universeへの直接依存なし。Three.jsの外部参照は従来どおり。天体の位置・光源等は利用側から渡す。旧3dは一時互換exportのみ。`npm test` で既存描画契約を検証する。カメラと入力の統合テストは旧3dに保持。
+カメラ、描画スナップショット、WebGL/Three.js描画、材質・発光・照明・影・大気・天体表示、深度精度を担当。旧3d/camera・rendererの実装を同一blobで移管。World・Controller・Universeへの直接依存なし。Three.jsの外部参照は従来どおり。天体の位置・光源等は利用側から渡す。`npm test` で既存描画契約を検証する。カメラと入力の統合テストはルート tests/ に保持。
+
+- Renderer: `createRenderer("A" | "B", {profile:"mesh"})` でメッシュ描画。APIは`initialize({canvas})`、`render(snapshot)`、`resize()`、`dispose()`です。
+- メッシュA/Bの任意API `releaseGeometry(descriptor)` は、所有者が不要と確認した不変descriptorのキャッシュを個別破棄する。成功時true、未保持・未初期化(A)・Bのscene使用中はfalse。Aは描画呼出し間に永続sceneを保持しないため、呼出し側が全所有者・次回描画の参照を確認する。Bはsceneから旧meshが外れた後に再試行する。視界外のみを理由に呼び出さない。再描画時には通常のprepare/geometryForで再作成可能。GPU実メモリの即時回収は保証しない。既存の必須Renderer契約・描画ループ・boxは変更なし。
+- メッシュA/Bの汎用照明APIは `setLighting({ambient:{color,intensity},directional:{color,intensity,direction}})` / `getLighting()`。完全置換・検証済み不変設定、方向は正規化、強度0〜16。初期値は白色環境光1・直接光0。実行中の設定変更はgeometry再生成なし。旧静的lighting設定は保護された既存検証契約としてのみ残し、描画に使わない。boxは対象外。
+- 初期のボックス描画プロファイル（`RendererA.js`/`RendererB.js`と`RenderSnapshot.js`）もデモ用に維持しています。
+
+
+- `LightingBackend.js` is the common WebGL shader/uniform and Three.js native light/material implementation. Application-owned textured surfaces use the renderer methods instead of defining a separate lighting formula.
+- `SunDisplay.js` projects the directional-light vector at infinity. A shows a simple disc, B adds a soft halo. The direction and visibility follow the renderer's current lighting; no time/location policy is stored in Engine. Cast shadows are handled separately by the shared stencil shadow-volume pass; the celestial display does not generate map geometry.

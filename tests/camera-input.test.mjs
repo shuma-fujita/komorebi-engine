@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ThirdPersonCamera } from "../camera/ThirdPersonCamera.js";
-import { moveCameraRelative } from "../movement/CameraRelativeMovement.js";
-import { InputManager } from "../input/InputManager.js";
+import { ThirdPersonCamera } from "../engine/graphics/camera/ThirdPersonCamera.js";
+import { moveCameraRelative } from "../engine/world/movement/CameraRelativeMovement.js";
+import { InputManager } from "../engine/controller/input/InputManager.js";
 
 test("right stick changes camera yaw and up looks down (higher orbit)", () => {
   const camera = new ThirdPersonCamera({ yawSpeed: 1, pitchSpeed: 1 });
