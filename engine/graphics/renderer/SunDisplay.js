@@ -1,0 +1,67 @@
+import {ATMOSPHERE_GLSL} from './Atmosphere.js';
+// A directional sun is projected at infinity, independent of camera translation.
+// The disc is deliberately enlarged for readability.
+const radius=Math.tan(.85*Math.PI/180);
+// The visible disc extends to the outer edge of the core, not its halo.
+// Geometric upper-limb visibility is independent of camera and occlusion.
+const CORE_EDGE=1.02;
+export const SUN_DISC_ANGULAR_RADIUS=Math.atan(radius*CORE_EDGE);
+export function sunDiscBelowHorizon(direction){
+ return Math.asin(Math.max(-1,Math.min(1,direction[1])))+SUN_DISC_ANGULAR_RADIUS<=0;
+}
+// Shared visual style for both rendering backends.
+export const SUN_HALO=4.2;
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>{const m=Math.hypot(...a);return m>1e-9?a.map(v=>v/m):null;};
+export function projectSun(camera,aspect,light,halo=1){
+ if(sunDiscBelowHorizon(light.direction))return null;
+ return projectCelestial(camera,aspect,light.direction,radius,halo,halo===SUN_HALO?CORE_EDGE:1);
+}
+export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=1){
+ if(!(aspect>0))return null;
+ const forward=unit(camera.target.map((v,i)=>v-camera.eye[i]));
+ if(!forward)return null;
+ const right=unit(cross(forward,[0,1,0]))??[1,0,0],up=cross(right,forward);
+ const depth=dot(direction,forward);
+ if(depth<=1e-6)return null;
+ const f=1/Math.tan(camera.fovDegrees*Math.PI/360);
+ const center=[dot(direction,right)*f/(depth*aspect),dot(direction,up)*f/depth];
+ const size=[radius*f*halo/(depth*aspect),radius*f*halo/depth];
+ if(Math.abs(center[0])>1+size[0]||Math.abs(center[1])>1+size[1])return null;
+ // World-space ray elevation across the projected quad (not screen Y).
+ const horizon=[radius*halo*right[1],radius*halo*up[1],direction[1]];
+ const span=Math.hypot(horizon[0],horizon[1])/halo;
+ if(horizon[2]+span*coreEdge<=0)return null;
+ const visible=span>0?Math.max(0,Math.min(1,(horizon[2]+span*coreEdge)/(2*span*coreEdge))):1;
+ return {center,size,horizon,visible};
+}
+const HORIZON_GLSL=`
+ uniform vec3 uHorizon;
+ uniform float uVisible;
+ bool belowHorizon(){return dot(uHorizon.xy,vCorner)+uHorizon.z<0.0;}
+`;
+export function skyRgb(hex="#c0d6c5"){
+ const n=parseInt(hex.slice(1),16);
+ return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];
+}
+
+// Common artistic sun profile (originally used by Three.js).
+export const SUN_FRAGMENT=`
+ precision mediump float;
+ varying vec2 vCorner;
+ uniform float uHalo;
+ uniform vec3 uSky;
+ ${ATMOSPHERE_GLSL}
+ ${HORIZON_GLSL}
+ void main(){
+  if(belowHorizon())discard;
+  float r=length(vCorner);
+  if(r>1.0)discard;
+  float core=1.0-smoothstep(.86/uHalo,${CORE_EDGE}/uHalo,r);
+  float inner=1.0-smoothstep(0.65/uHalo,2.0/uHalo,r);
+  float outer=1.0-smoothstep(0.0,1.0,r);
+  float glow=min(0.72,0.48*inner+0.38*outer);
+  vec3 warm=mix(atmosphereSky(uSky),vec3(1.0,.82,.48),glow*uVisible);
+  gl_FragColor=vec4(mix(warm,vec3(1.0,.99,.92),core),1.0);
+ }`;
