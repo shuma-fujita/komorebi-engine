@@ -4,7 +4,7 @@
 // triangulation; walls, buildings and elevated planes remain shadow casters.
 const verticalRanges=new WeakMap();
 export function castsDirectionalShadow(item){
-  if(!item?.visible || (item.opacity??1)<.999 || item.surface?.glow)return false;
+  if(!item?.visible || (item.opacity??1)<.999 || item.surface?.glow||item.castsShadow===false)return false;
   let range=verticalRanges.get(item.geometry);
   if(!range){
     let low=Infinity,high=-Infinity;

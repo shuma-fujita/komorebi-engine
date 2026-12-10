@@ -63,7 +63,8 @@ export class ShadowVolumePass {
     for(let i=0;i<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);i++)gl.disableVertexAttribArray(i);
     gl.enableVertexAttribArray(sh.position);
     for(const obj of objects){
-      if(!castsDirectionalShadow(obj)||obj.surface)continue;
+      // Opaque material surfaces occlude light just like ordinary mesh faces.
+      if(!castsDirectionalShadow(obj))continue;
       const e=this.volumeFor(obj,dir,k);if(!e.count)continue;
       gl.uniform3fv(sh.offset,obj.position);gl.uniformMatrix3fv(sh.rotation,false,itemRotation(obj));
       gl.bindBuffer(gl.ARRAY_BUFFER,e.buffer);gl.vertexAttribPointer(sh.position,4,gl.FLOAT,false,0,0);
