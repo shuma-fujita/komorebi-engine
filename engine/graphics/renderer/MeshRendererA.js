@@ -456,7 +456,7 @@ export class MeshRendererA {
       }
     }
     gl.depthMask(true);
-    if(experiment){experiment.present();if(sample){sample.alphaDraws++;sample.drawVertices+=4;}}
+    if(experiment){experiment.present(this.performanceScreenAA!==false);if(sample){sample.alphaDraws++;sample.drawVertices+=4;}}
     if(sample)sample.alphaMs=performance.now()-mark;
     this.lastFrameId=snapshot.frameId;
   }
