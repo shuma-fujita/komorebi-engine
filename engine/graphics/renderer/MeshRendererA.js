@@ -13,6 +13,7 @@ import { sunDiscBelowHorizon, projectSun, SUN_FRAGMENT, skyRgb, SUN_HALO } from 
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
+import {rasterizeDistantSources,distantLocations} from "./DistantSources.js";
 import {skyCamera,SKY_FRAGMENT,atmosphereLocations,bindAtmosphere} from "./Atmosphere.js";
 import {SKY_GUIDE_FRAGMENT,createSkyGuideProjector} from "./SkyPathGuide.js";
 
@@ -31,6 +32,7 @@ export class MeshRendererA {
     this.atmosphereEnabled=false;
     this.atmosphereState=null;
     this.sky=null;
+    this.distantTexture=null;this.distantField=null;this.distantBasis=null;
     this.skyGuide=null;
     this.whiteTexture = null;
     this.shadowVolumes=null;
@@ -43,6 +45,24 @@ export class MeshRendererA {
   setLighting(input) { this.lighting=createLighting(input); this.nightEmissionEnabled=sunDiscBelowHorizon(this.lighting.directional.direction); }
   getLighting() { return this.lighting; }
   setMoon(input) { this.moonState=createMoon(input); }
+  setDistantSources(stars,basis){
+    const gl=this.gl;
+    if(stars!==this.distantField){
+      if(this.distantTexture)gl.deleteTexture(this.distantTexture);
+      this.distantTexture=null;this.distantField=stars;
+      if(stars){
+        const {pixels,width,height}=rasterizeDistantSources(stars);
+        const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        this.distantTexture=t;
+      }
+    }
+    this.distantBasis=basis;
+  }
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   get lightingGLSL() { return LIGHTING_GLSL; }
   createSurface(positions,uvs){return createSurface(positions,uvs);}
@@ -242,7 +262,7 @@ export class MeshRendererA {
       attribute vec2 aCorner;
       void main(){gl_Position=vec4(aCorner,1.0,1.0);}
     `,SKY_FRAGMENT);
-    this.sky={program,corner:gl.getAttribLocation(program,"aCorner"),atmosphere:atmosphereLocations(gl,program)};
+    this.sky={program,corner:gl.getAttribLocation(program,"aCorner"),atmosphere:atmosphereLocations(gl,program),distant:distantLocations(gl,program)};
   }
   drawSky(camera,aspect){
     const gl=this.gl,s=this.sky,basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
@@ -250,6 +270,10 @@ export class MeshRendererA {
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
+     const d=s.distant,enabled=Boolean(this.distantTexture&&this.distantBasis);
+     gl.uniform1f(d.uDistantEnabled,enabled?1:0);gl.uniform1i(d.uDistantMap,0);
+     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,enabled?this.distantTexture:this.whiteTexture);
+     if(enabled){gl.uniform3fv(d.uDistantX,this.distantBasis[0]);gl.uniform3fv(d.uDistantY,this.distantBasis[1]);gl.uniform3fv(d.uDistantZ,this.distantBasis[2]);}
     gl.bindBuffer(gl.ARRAY_BUFFER,this.sun.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}gl.disableVertexAttribArray(s.corner);
@@ -475,6 +499,7 @@ export class MeshRendererA {
     if(this.moon){this.gl.deleteProgram(this.moon.program);this.moon=null;}
     if(this.sky){this.gl.deleteProgram(this.sky.program);this.sky=null;}
     this.releaseSkyGuide();
+    if(this.distantTexture)this.gl.deleteTexture(this.distantTexture);this.distantTexture=null;this.distantField=null;
     if(this.whiteTexture)this.gl.deleteTexture(this.whiteTexture);
     this.whiteTexture=null;
     if(this.program)this.gl.deleteProgram(this.program);

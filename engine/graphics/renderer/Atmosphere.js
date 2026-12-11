@@ -1,4 +1,5 @@
 import {cameraBasis} from "./RenderPose.js";
+import {DISTANT_SOURCE_GLSL} from './DistantSources.js';
 import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
 // Lightweight analytic single-scattering approximation in display RGB.
 // No clock, world geometry, textures, ray marching or per-pixel loops.
@@ -28,7 +29,13 @@ export const ATMOSPHERE_GLSL=`
 export const SKY_FRAGMENT=`
  precision mediump float;
  ${ATMOSPHERE_GLSL}
- void main(){gl_FragColor=vec4(atmosphereSky(vec3(0.75,0.84,0.77)),1.0);}
+ ${DISTANT_SOURCE_GLSL}
+ void main(){
+  vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
+  vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
+  vec3 radiance=skyRadiance(view,uAtmosphereSun);
+  gl_FragColor=vec4(skyDisplayRgb(radiance+distantRadiance(view,radiance-vec3(0.002,0.0035,0.009))),1.0);
+ }
 `;
 export function atmosphereLocations(gl,program){
  return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled'].map(k=>[k,gl.getUniformLocation(program,k)]));

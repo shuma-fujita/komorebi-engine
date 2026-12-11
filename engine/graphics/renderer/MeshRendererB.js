@@ -12,6 +12,7 @@ import { sunDiscBelowHorizon, projectSun, skyRgb, SUN_HALO, SUN_FRAGMENT } from 
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
+import {rasterizeDistantSources,distantUniforms} from "./DistantSources.js";
 import {skyCamera,SKY_FRAGMENT,atmosphereUniforms,syncAtmosphere} from "./Atmosphere.js";
 import {SKY_GUIDE_FRAGMENT,createSkyGuideProjector} from "./SkyPathGuide.js";
 
@@ -28,6 +29,7 @@ export class MeshRendererB {
     this.moonState = null;
     this.atmosphereEnabled=false;
     this.sky=null;
+    this.distantTexture=null;this.distantField=null;
     this.skyGuide=null;
     this.canvas = null;
     this.renderer = null;
@@ -46,6 +48,20 @@ export class MeshRendererB {
   }
   getLighting() { return this.lighting; }
   setMoon(input) { this.moonState=createMoon(input); }
+  setDistantSources(stars,basis){
+    const T=this.THREE,u=this.sky.material.uniforms;
+    if(stars!==this.distantField){
+      this.distantTexture?.dispose();this.distantTexture=null;this.distantField=stars;
+      if(stars){
+        const {pixels,width,height}=rasterizeDistantSources(stars);
+        const t=new T.DataTexture(pixels,width,height,T.RGBAFormat);
+        t.colorSpace=T.NoColorSpace;t.minFilter=t.magFilter=T.LinearFilter;t.wrapS=T.RepeatWrapping;t.wrapT=T.ClampToEdgeWrapping;t.needsUpdate=true;
+        this.distantTexture=t;
+      }
+    }
+    u.uDistantMap.value=this.distantTexture;u.uDistantEnabled.value=this.distantTexture&&basis?1:0;
+    if(basis){u.uDistantX.value.set(...basis[0]);u.uDistantY.value.set(...basis[1]);u.uDistantZ.value.set(...basis[2]);}
+  }
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   createSurface(positions,uvs){return createSurface(positions,uvs);}
   surfaceItem(geometry,color,texture,emission=null){return surfaceItem(geometry,color,texture,emission);}
@@ -146,7 +162,7 @@ export class MeshRendererB {
   initializeSky(){
     const T=this.THREE;
     const material=new T.ShaderMaterial({
-      uniforms:atmosphereUniforms(T),
+      uniforms:{...atmosphereUniforms(T),...distantUniforms(T)},
       vertexShader:`void main(){gl_Position=vec4(position.xy,1.0,1.0);}`,
       fragmentShader:SKY_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false
     });
@@ -470,6 +486,7 @@ export class MeshRendererB {
     for(const geometry of this.geometries.values())geometry.dispose();
     this.geometries.clear();
     this.shadowVolumes?.dispose();this.shadowVolumes=null;
+    this.distantTexture?.dispose();this.distantTexture=null;this.distantField=null;
     this.renderer?.dispose();
     if(this.sun){this.scene?.remove(this.sun);this.sun.geometry.dispose();this.sun.material.dispose();this.sun=null;}
     if(this.moon){this.scene?.remove(this.moon);this.moon.geometry.dispose();this.moon.material.dispose();this.moon=null;}
