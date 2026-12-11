@@ -66,6 +66,10 @@ export class ShadowVolumePass {
     gl.uniformMatrix4fv(sh.matrix,false,matrix);gl.uniform3fv(sh.direction,dir);gl.uniform1f(sh.bias,diagnostic?.bias??SHADOW_VOLUME_BIAS_METERS);
     for(let i=0;i<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);i++)gl.disableVertexAttribArray(i);
     gl.enableVertexAttribArray(sh.position);
+    // Diagnostic only: shift depth comparison, not world-space volume vertices.
+    const depthUnits=diagnostic?.depthUnits??0;
+    if(depthUnits){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(0,depthUnits);}
+    try{
     for(const obj of objects){
       // Opaque material surfaces occlude light just like ordinary mesh faces.
       if(!castsDirectionalShadow(obj)||diagnostic?.excludeSurfaces&&obj.surface)continue;
@@ -75,7 +79,8 @@ export class ShadowVolumePass {
       gl.bindBuffer(gl.ARRAY_BUFFER,e.buffer);gl.vertexAttribPointer(sh.position,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,e.count);
     }
-    if(stats)diagnostic.report?.(stats,gl);
+    }finally{if(depthUnits){gl.disable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(0,0);}}
+    if(stats)diagnostic.report?.({...stats,depthUnits},gl);
     gl.disableVertexAttribArray(sh.position);
     gl.disable(gl.DEPTH_TEST);gl.stencilMask(bit);
     gl.stencilFunc(gl.NOTEQUAL,bit,63);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
