@@ -49,15 +49,15 @@ export const POINT_FRAGMENT=`
  varying mediump float vStrength;
  uniform highp vec3 uAtmosphereSun;
  uniform highp vec3 uSkyForward,uSkyRight,uSkyUp;
- uniform vec2 uSkyViewport;
+ uniform highp vec2 uSkyViewport;
  ${ATMOSPHERE_MODEL_GLSL}
  ${DISTANT_SOURCE_GLSL}
  void main(){
   float r=length(gl_PointCoord*2.0-1.0);
   if(r>=1.0||vStrength<=0.0)discard;
   float profile=1.0-smoothstep(0.1,1.0,r);
-  vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
-  vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
+  highp vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
+  highp vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   if(view.y<=0.0)discard;
   vec3 base=skyRadiance(view,uAtmosphereSun);
   base+=distantRadiance(view,base-vec3(0.002,0.0035,0.009));

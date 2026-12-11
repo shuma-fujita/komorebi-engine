@@ -35,7 +35,7 @@ export const DISTANT_SOURCE_GLSL=`
  uniform float uDistantEnabled;
  uniform float uDiffuseGain;
  uniform highp vec3 uDistantX,uDistantY,uDistantZ;
- vec3 distantRadiance(vec3 view,vec3 scattered){
+ vec3 distantRadiance(highp vec3 view,vec3 scattered){
   if(uDistantEnabled<0.5||view.y<=0.0)return vec3(0.0);
   highp vec3 d=normalize(vec3(dot(view,uDistantX),dot(view,uDistantY),dot(view,uDistantZ)));
   highp float horizontal=length(d.xz);

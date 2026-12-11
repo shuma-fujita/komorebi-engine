@@ -16,13 +16,13 @@ export function skyCamera(camera,aspect){
 export const ATMOSPHERE_GLSL=`
  ${ATMOSPHERE_MODEL_GLSL}
  uniform vec3 uAtmosphereSun;
- uniform vec3 uSkyForward,uSkyRight,uSkyUp;
- uniform vec2 uSkyViewport;
+ uniform highp vec3 uSkyForward,uSkyRight,uSkyUp;
+ uniform highp vec2 uSkyViewport;
  uniform float uAtmosphereEnabled;
  vec3 atmosphereSky(vec3 fallback){
   if(uAtmosphereEnabled<0.5)return fallback;
-  vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
-  vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
+  highp vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
+  highp vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   return skyDisplayRgb(skyRadiance(view,uAtmosphereSun));
  }
 `;
@@ -31,8 +31,8 @@ export const SKY_FRAGMENT=`
  ${ATMOSPHERE_GLSL}
  ${DISTANT_SOURCE_GLSL}
  void main(){
-  vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
-  vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
+  highp vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
+  highp vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   vec3 radiance=skyRadiance(view,uAtmosphereSun);
   gl_FragColor=vec4(skyDisplayRgb(radiance+distantRadiance(view,radiance-vec3(0.002,0.0035,0.009))),1.0);
  }
