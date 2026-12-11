@@ -1,6 +1,7 @@
 import {itemRotation,inverseRotate} from "./RenderPose.js";
 import { castsDirectionalShadow } from "./ShadowCasters.js";
-export const SHADOW_VOLUME_BIAS_METERS=0.15;
+// Temporary diagnostic value: compare distant shadow flicker with the previous 0.15 m.
+export const SHADOW_VOLUME_BIAS_METERS=0.25;
 export class ShadowVolumePass {
   constructor(gl){
     this.gl=gl;this.volumeCache=new Map();this.shadows=null;
