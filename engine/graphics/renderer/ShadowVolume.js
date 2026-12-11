@@ -1,7 +1,5 @@
 import {itemRotation,inverseRotate} from "./RenderPose.js";
 import { castsDirectionalShadow } from "./ShadowCasters.js";
-// Temporary diagnostic value: compare distant shadow flicker with the previous 0.15 m.
-export const SHADOW_VOLUME_BIAS_METERS=0.25;
 export class ShadowVolumePass {
   constructor(gl){
     this.gl=gl;this.volumeCache=new Map();this.shadows=null;
@@ -18,17 +16,16 @@ export class ShadowVolumePass {
       uniform mat4 uMatrix;
       uniform vec3 uOffset,uDirection;
       uniform mat3 uRotation;
-      uniform float uVolumeBias;
       void main(){
         vec3 p=uRotation*aVolume.xyz+uOffset;
-        p-=uDirection*(uVolumeBias+100000.0*aVolume.w);
+        p-=uDirection*(100000.0*aVolume.w);
         gl_Position=uMatrix*vec4(p,1.0);
       }`,`precision mediump float;void main(){gl_FragColor=vec4(0.0);}`);
     const mark=makeProgram(gl,`attribute vec2 aCorner;void main(){gl_Position=vec4(aCorner,0.0,1.0);}`,
       `precision mediump float;void main(){gl_FragColor=vec4(0.0);}`);
     this.shadows={program,mark,position:gl.getAttribLocation(program,"aVolume"),
       matrix:gl.getUniformLocation(program,"uMatrix"),offset:gl.getUniformLocation(program,"uOffset"),
-      direction:gl.getUniformLocation(program,"uDirection"),bias:gl.getUniformLocation(program,"uVolumeBias"),rotation:gl.getUniformLocation(program,"uRotation"),
+      direction:gl.getUniformLocation(program,"uDirection"),rotation:gl.getUniformLocation(program,"uRotation"),
       corner:gl.getAttribLocation(mark,"aCorner")};
   }
 
@@ -63,24 +60,19 @@ export class ShadowVolumePass {
     gl.stencilOpSeparate(gl.FRONT,gl.KEEP,gl.DECR_WRAP,gl.KEEP);
     gl.stencilOpSeparate(gl.BACK,gl.KEEP,gl.INCR_WRAP,gl.KEEP);
     gl.useProgram(sh.program);
-    gl.uniformMatrix4fv(sh.matrix,false,matrix);gl.uniform3fv(sh.direction,dir);gl.uniform1f(sh.bias,diagnostic?.bias??SHADOW_VOLUME_BIAS_METERS);
+    gl.uniformMatrix4fv(sh.matrix,false,matrix);gl.uniform3fv(sh.direction,dir);
     for(let i=0;i<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);i++)gl.disableVertexAttribArray(i);
     gl.enableVertexAttribArray(sh.position);
-    // Diagnostic only: shift depth comparison, not world-space volume vertices.
-    const depthUnits=diagnostic?.depthUnits??0;
-    if(depthUnits){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(0,depthUnits);}
-    try{
     for(const obj of objects){
       // Opaque material surfaces occlude light just like ordinary mesh faces.
-      if(!castsDirectionalShadow(obj)||diagnostic?.excludeSurfaces&&obj.surface)continue;
+      if(!castsDirectionalShadow(obj))continue;
       const e=this.volumeFor(obj,dir,k);if(!e.count)continue;
       if(stats){stats.casters++;stats.surfaces+=Number(Boolean(obj.surface));stats.triangles+=obj.geometry.positions.length/9;stats.volumeTriangles+=e.count/3;}
       gl.uniform3fv(sh.offset,obj.position);gl.uniformMatrix3fv(sh.rotation,false,itemRotation(obj));
       gl.bindBuffer(gl.ARRAY_BUFFER,e.buffer);gl.vertexAttribPointer(sh.position,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,e.count);
     }
-    }finally{if(depthUnits){gl.disable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(0,0);}}
-    if(stats)diagnostic.report?.({...stats,depthUnits},gl);
+    if(stats)diagnostic.report?.(stats,gl);
     gl.disableVertexAttribArray(sh.position);
     gl.disable(gl.DEPTH_TEST);gl.stencilMask(bit);
     gl.stencilFunc(gl.NOTEQUAL,bit,63);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);

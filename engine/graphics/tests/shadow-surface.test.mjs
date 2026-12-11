@@ -27,16 +27,3 @@ test('Opaque surface material does not remove a physical shadow caster',()=>{
  assert.ok(buildVolume(geometry.positions,[0,1,-1]).length>0);
 });
 
-test('Diagnostic depth offset is restricted to volume rasterization and restored',()=>{
- const calls=[];
- const gl=new Proxy({getParameter:()=>0,POLYGON_OFFSET_FILL:'polygon-offset',enable:x=>calls.push(['enable',x]),disable:x=>calls.push(['disable',x]),polygonOffset:(a,b)=>calls.push(['offset',a,b]),drawArrays:()=>calls.push(['draw'])},{get:(target,key)=>target[key]??(()=>{})});
- const pass=Object.create(ShadowVolumePass.prototype);pass.gl=gl;pass.shadows={};pass.volumeFor=()=>({count:3});
- const item=surfaceItem(createSurface([0,0,0,0,3,0,2,3,0],null),0xffffff);
- const previous=globalThis.__komorebiShadowDiagnostic;
- try{
-  globalThis.__komorebiShadowDiagnostic={bias:0,depthUnits:2};
-  pass.markVolumes([item],[],{direction:[0,1,-1],intensity:1},0);
-  const relevant=calls.filter(c=>c[0]==='draw'||c[0]==='offset'||c[1]==='polygon-offset');
-  assert.deepEqual(relevant,[['enable','polygon-offset'],['offset',0,2],['draw'],['disable','polygon-offset'],['offset',0,0],['draw']]);
- }finally{if(previous===undefined)delete globalThis.__komorebiShadowDiagnostic;else globalThis.__komorebiShadowDiagnostic=previous;}
-});
