@@ -52,6 +52,7 @@ export const SUN_FRAGMENT=`
  precision mediump float;
  varying vec2 vCorner;
  uniform float uHalo;
+ uniform float uHaloGain;
  uniform vec3 uSky;
  ${ATMOSPHERE_GLSL}
  ${HORIZON_GLSL}
@@ -62,7 +63,8 @@ export const SUN_FRAGMENT=`
   float core=1.0-smoothstep(.86/uHalo,${CORE_EDGE}/uHalo,r);
   float inner=1.0-smoothstep(0.65/uHalo,2.0/uHalo,r);
   float outer=1.0-smoothstep(0.0,1.0,r);
-  float glow=min(0.72,0.48*inner+0.38*outer);
+  float glow=min(0.95,min(0.72,0.48*inner+0.38*outer)*uHaloGain);
+  if(core<=0.0&&glow<=0.0)discard;
   vec3 warm=mix(atmosphereSky(uSky),vec3(1.0,.82,.48),glow*uVisible);
   gl_FragColor=vec4(mix(warm,vec3(1.0,.99,.92),core),1.0);
  }`;

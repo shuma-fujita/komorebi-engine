@@ -22,6 +22,7 @@ export const POINT_VERTEX=`
  uniform vec3 uDistantX,uDistantY,uDistantZ;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp,uAtmosphereSun;
  uniform float uPointScale;
+ uniform float uStarGain;
  varying mediump vec3 vDirection,vSourceColor;
  varying mediump float vStrength;
  ${ATMOSPHERE_MODEL_GLSL}
@@ -30,13 +31,13 @@ export const POINT_VERTEX=`
   float depth=dot(d,uSkyForward);
   vDirection=d;vSourceColor=aSourceColor;vStrength=0.0;
   gl_PointSize=1.0;
-  if(depth<=0.001||d.y<=0.0||aFlux<=0.0){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
+  if(depth<=0.001||d.y<=0.0||aFlux<=0.0||uStarGain<=0.0){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
   vec3 scatter=solarScatteredRadiance(d,uAtmosphereSun);
   float brightness=max(scatter.r,max(scatter.g,scatter.b));
   float contrast=1.0-smoothstep(0.001,0.045,brightness);
   if(contrast<=0.0){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
   float transmission=exp(-0.16/(0.12+d.y));
-  vStrength=min(1.0,0.55*sqrt(aFlux))*contrast*transmission;
+  vStrength=min(1.0,0.55*sqrt(aFlux))*contrast*transmission*uStarGain;
   gl_PointSize=clamp((1.25+2.0*pow(aFlux,0.25))*uPointScale,1.0,12.0);
   gl_Position=vec4(dot(d,uSkyRight)/dot(uSkyRight,uSkyRight),dot(d,uSkyUp)/dot(uSkyUp,uSkyUp),depth,depth);
  }
@@ -60,7 +61,7 @@ export const POINT_FRAGMENT=`
   gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile),1.0);
  }
 `;
-export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport'];
-export function pointState(state,basis,scale){
- return {uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uSkyViewport:state.viewport};
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain'];
+export function pointState(state,basis,scale,gain=1){
+ return {uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uSkyViewport:state.viewport};
 }

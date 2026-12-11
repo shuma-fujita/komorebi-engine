@@ -12,6 +12,7 @@ import { sunDiscBelowHorizon, projectSun, skyRgb, SUN_HALO, SUN_FRAGMENT } from 
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
+import {displayGain} from "./CelestialDisplaySettings.js";
 import {packDistantPoints,POINT_VERTEX,POINT_FRAGMENT,pointUniformNames,pointState} from "./DistantPoints.js";
 import {rasterizeDistantSources,distantUniforms} from "./DistantSources.js";
 import {skyCamera,SKY_FRAGMENT,atmosphereUniforms,syncAtmosphere} from "./Atmosphere.js";
@@ -22,6 +23,7 @@ export class MeshRendererB {
     this.maxPixelRatio = maxPixelRatio;
     this.renderSettings = settings === null ? null : createRenderSettings(settings);
     this.lighting = DEFAULT_LIGHTING;
+    this.sunHaloGain=1;this.starGain=1;
     this.nightEmissionEnabled=false;
     this.sceneLights = null;
     this.shadowVolumes=null;
@@ -64,6 +66,8 @@ export class MeshRendererB {
     u.uDistantMap.value=this.distantTexture;u.uDistantEnabled.value=this.distantTexture&&basis?1:0;
     if(basis){u.uDistantX.value.set(...basis[0]);u.uDistantY.value.set(...basis[1]);u.uDistantZ.value.set(...basis[2]);}
   }
+  setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
+  setStarGain(value){this.starGain=displayGain(value);}
   setDistantPoints(stars,basis){
     const T=this.THREE;
     if(stars!==this.pointField){
@@ -73,7 +77,7 @@ export class MeshRendererB {
         geometry.setAttribute('position',new T.BufferAttribute(packed.positions,3));
         geometry.setAttribute('aSourceColor',new T.BufferAttribute(packed.colors,3));
         geometry.setAttribute('aFlux',new T.BufferAttribute(packed.flux,1));
-        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:k==='uPointScale'?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
+        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uPointScale'||k==='uStarGain')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
         const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
         const mesh=new T.Points(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=-100000.75;mesh.visible=false;
         this.scene.add(mesh);this.distantPoints=mesh;
@@ -90,7 +94,7 @@ export class MeshRendererB {
     const p=this.distantPoints;if(!p)return;
     p.visible=Boolean(state&&this.pointBasis);if(!p.visible)return;
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
-    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
+    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   createSurface(positions,uvs){return createSurface(positions,uvs);}
@@ -139,7 +143,7 @@ export class MeshRendererB {
     const material=new T.ShaderMaterial({
       uniforms:{...atmosphereUniforms(T),uCenter:{value:new T.Vector2()},uSize:{value:new T.Vector2()},
        uHorizon:{value:new T.Vector3()},uVisible:{value:1},
-        uHalo:{value:SUN_HALO},uSky:{value:new T.Vector3(...skyRgb(this.renderSettings?.background?.color))}},
+        uHaloGain:{value:1},uHalo:{value:SUN_HALO},uSky:{value:new T.Vector3(...skyRgb(this.renderSettings?.background?.color))}},
       vertexShader:`
        uniform vec2 uCenter,uSize;
        varying vec2 vCorner;
@@ -159,6 +163,7 @@ export class MeshRendererB {
       this.sun.material.uniforms.uSize.value.set(...p.size);
        this.sun.material.uniforms.uHorizon.value.set(...p.horizon);
        this.sun.material.uniforms.uVisible.value=p.visible;
+       this.sun.material.uniforms.uHaloGain.value=this.sunHaloGain;
     }
   }
 

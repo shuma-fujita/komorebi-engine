@@ -13,6 +13,7 @@ import { sunDiscBelowHorizon, projectSun, SUN_FRAGMENT, skyRgb, SUN_HALO } from 
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
+import {displayGain} from "./CelestialDisplaySettings.js";
 import {packDistantPoints,POINT_VERTEX,POINT_FRAGMENT,pointUniformNames,pointState} from "./DistantPoints.js";
 import {rasterizeDistantSources,distantLocations} from "./DistantSources.js";
 import {skyCamera,SKY_FRAGMENT,atmosphereLocations,bindAtmosphere} from "./Atmosphere.js";
@@ -23,6 +24,7 @@ export class MeshRendererA {
     this.maxPixelRatio = maxPixelRatio;
     this.renderSettings = settings === null ? null : createRenderSettings(settings);
     this.lighting = DEFAULT_LIGHTING;
+    this.sunHaloGain=1;this.starGain=1;
     this.nightEmissionEnabled=false;
     this.canvas = null;
     this.gl = null;
@@ -65,6 +67,8 @@ export class MeshRendererA {
     }
     this.distantBasis=basis;
   }
+  setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
+  setStarGain(value){this.starGain=displayGain(value);}
   setDistantPoints(stars,basis){
     const gl=this.gl;
     if(stars!==this.pointField){
@@ -90,7 +94,7 @@ export class MeshRendererA {
     const p=this.distantPoints,state=this.atmosphereState;if(!p||!state||!this.pointBasis)return;
     const gl=this.gl,scale=gl.drawingBufferHeight/Math.max(1,this.canvas.clientHeight||gl.drawingBufferHeight);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);
-    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
+    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
     for(const a of p.attrs){gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
     gl.drawArrays(gl.POINTS,0,p.count);
     if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=p.count;}
@@ -242,7 +246,7 @@ export class MeshRendererA {
     this.sun={program,buffer,atmosphere:atmosphereLocations(gl,program),corner:gl.getAttribLocation(program,"aCorner"),
       center:gl.getUniformLocation(program,"uCenter"),size:gl.getUniformLocation(program,"uSize"),
       horizon:gl.getUniformLocation(program,"uHorizon"),visible:gl.getUniformLocation(program,"uVisible"),
-       halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
+       haloGain:gl.getUniformLocation(program,"uHaloGain"),halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
   }
   drawSun(camera,aspect){
     const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,SUN_HALO);
@@ -253,7 +257,7 @@ export class MeshRendererA {
     bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
     gl.uniform2fv(s.center,p.center);gl.uniform2fv(s.size,p.size);
      gl.uniform3fv(s.horizon,p.horizon);gl.uniform1f(s.visible,p.visible);
-    gl.uniform1f(s.halo,SUN_HALO);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
+    gl.uniform1f(s.haloGain,this.sunHaloGain);gl.uniform1f(s.halo,SUN_HALO);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
     gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}
