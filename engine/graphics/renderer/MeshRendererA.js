@@ -15,7 +15,7 @@ import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
 import {displayGain} from "./CelestialDisplaySettings.js";
 import {packDistantPoints,POINT_VERTEX,POINT_FRAGMENT,pointUniformNames,pointState} from "./DistantPoints.js";
-import {rasterizeDistantSources,distantLocations} from "./DistantSources.js";
+import {rasterizeDistantSources,packDiffuseSky,distantLocations} from "./DistantSources.js";
 import {skyCamera,SKY_FRAGMENT,atmosphereLocations,bindAtmosphere} from "./Atmosphere.js";
 import {SKY_GUIDE_FRAGMENT,createSkyGuideProjector} from "./SkyPathGuide.js";
 
@@ -49,13 +49,14 @@ export class MeshRendererA {
   setLighting(input) { this.lighting=createLighting(input); this.nightEmissionEnabled=sunDiscBelowHorizon(this.lighting.directional.direction); }
   getLighting() { return this.lighting; }
   setMoon(input) { this.moonState=createMoon(input); }
-  setDistantSources(stars,basis){
+  setDiffuseSky(map,basis){this.setDistantSources(map,basis,true);}
+  setDistantSources(stars,basis,diffuse=false){
     const gl=this.gl;
     if(stars!==this.distantField){
       if(this.distantTexture)gl.deleteTexture(this.distantTexture);
-      this.distantTexture=null;this.distantField=stars;
+      this.distantTexture=null;this.distantField=stars;this.isDiffuseSky=diffuse;
       if(stars){
-        const {pixels,width,height}=rasterizeDistantSources(stars);
+        const {pixels,width,height}=diffuse?packDiffuseSky(stars.samples,stars.width,stars.height):rasterizeDistantSources(stars);
         const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
@@ -80,7 +81,7 @@ export class MeshRendererA {
           const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
           return {buffer,size,location:gl.getAttribLocation(program,name)};
         });
-        this.distantPoints={program,attrs,count:packed.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)]))};
+        this.distantPoints={program,attrs,count:packed.count,distant:distantLocations(gl,program),uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)]))};
       }
       this.pointField=stars;
     }
@@ -93,7 +94,7 @@ export class MeshRendererA {
   drawDistantPoints(){
     const p=this.distantPoints,state=this.atmosphereState;if(!p||!state||!this.pointBasis)return;
     const gl=this.gl,scale=gl.drawingBufferHeight/Math.max(1,this.canvas.clientHeight||gl.drawingBufferHeight);
-    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);
+    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);this.bindDistantSky(p.distant);
     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
     for(const a of p.attrs){gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
     gl.drawArrays(gl.POINTS,0,p.count);
@@ -302,16 +303,19 @@ export class MeshRendererA {
     `,SKY_FRAGMENT);
     this.sky={program,corner:gl.getAttribLocation(program,"aCorner"),atmosphere:atmosphereLocations(gl,program),distant:distantLocations(gl,program)};
   }
+  bindDistantSky(d){
+     const gl=this.gl,enabled=Boolean(this.distantTexture&&this.distantBasis);
+     gl.uniform1f(d.uDistantEnabled,enabled?1:0);gl.uniform1f(d.uDiffuseGain,this.isDiffuseSky?this.starGain:1);gl.uniform1i(d.uDistantMap,0);
+     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,enabled?this.distantTexture:this.whiteTexture);
+     if(enabled){gl.uniform3fv(d.uDistantX,this.distantBasis[0]);gl.uniform3fv(d.uDistantY,this.distantBasis[1]);gl.uniform3fv(d.uDistantZ,this.distantBasis[2]);}
+  }
   drawSky(camera,aspect){
     const gl=this.gl,s=this.sky,basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
     this.atmosphereState=basis?{...basis,sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
-     const d=s.distant,enabled=Boolean(this.distantTexture&&this.distantBasis);
-     gl.uniform1f(d.uDistantEnabled,enabled?1:0);gl.uniform1i(d.uDistantMap,0);
-     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,enabled?this.distantTexture:this.whiteTexture);
-     if(enabled){gl.uniform3fv(d.uDistantX,this.distantBasis[0]);gl.uniform3fv(d.uDistantY,this.distantBasis[1]);gl.uniform3fv(d.uDistantZ,this.distantBasis[2]);}
+     this.bindDistantSky(s.distant);
     gl.bindBuffer(gl.ARRAY_BUFFER,this.sun.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}gl.disableVertexAttribArray(s.corner);

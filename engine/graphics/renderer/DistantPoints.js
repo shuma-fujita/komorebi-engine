@@ -1,3 +1,4 @@
+import {DISTANT_SOURCE_GLSL} from './DistantSources.js';
 import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
 // Appearance mapping, not stellar physics. One immutable vertex per source.
 export function sourceDisplayColor(index){
@@ -50,6 +51,7 @@ export const POINT_FRAGMENT=`
  uniform highp vec3 uSkyForward,uSkyRight,uSkyUp;
  uniform vec2 uSkyViewport;
  ${ATMOSPHERE_MODEL_GLSL}
+ ${DISTANT_SOURCE_GLSL}
  void main(){
   float r=length(gl_PointCoord*2.0-1.0);
   if(r>=1.0||vStrength<=0.0)discard;
@@ -58,6 +60,7 @@ export const POINT_FRAGMENT=`
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   if(view.y<=0.0)discard;
   vec3 base=skyRadiance(view,uAtmosphereSun);
+  base+=distantRadiance(view,base-vec3(0.002,0.0035,0.009));
   gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile),1.0);
  }
 `;
