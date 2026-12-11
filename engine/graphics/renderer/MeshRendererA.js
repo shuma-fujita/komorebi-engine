@@ -408,7 +408,7 @@ export class MeshRendererA {
     let activeBits=0;
     for(let k=0;k<2;k++){
       const source=sources[k];
-      if(source?.intensity&&source.direction?.[1]>0){
+      if(!this.performanceDisableShadows&&source?.intensity&&source.direction?.[1]>0){
         this.shadowVolumes.markVolumes(objects,matrix,source,k,sample);activeBits|=64<<k;
       }
     }

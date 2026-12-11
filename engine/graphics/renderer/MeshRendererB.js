@@ -347,7 +347,7 @@ export class MeshRendererB {
       if(sample){sample.normalMs=performance.now()-mark;mark=performance.now();}
       const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
       r.resetState();
-      for(let k=0;k<2;k++)if(sources[k]?.intensity&&sources[k].direction?.[1]>0){
+      for(let k=0;k<2;k++)if(!this.performanceDisableShadows&&sources[k]?.intensity&&sources[k].direction?.[1]>0){
         this.shadowVolumes.markVolumes(objects,matrix,sources[k],k,sample);bits|=64<<k;
       }
       r.resetState();
