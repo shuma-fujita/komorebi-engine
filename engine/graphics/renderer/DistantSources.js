@@ -37,13 +37,18 @@ export const DISTANT_SOURCE_GLSL=`
  uniform highp vec3 uDistantX,uDistantY,uDistantZ;
  vec3 distantRadiance(vec3 view,vec3 scattered){
   if(uDistantEnabled<0.5||view.y<=0.0)return vec3(0.0);
-  vec3 d=normalize(vec3(dot(view,uDistantX),dot(view,uDistantY),dot(view,uDistantZ)));
-  vec2 uv=vec2(atan(d.z,d.x)/6.28318530718+0.5,asin(clamp(d.y,-1.0,1.0))/3.14159265359+0.5);
-  float s=texture2D(uDistantMap,uv).r;
+  highp vec3 d=normalize(vec3(dot(view,uDistantX),dot(view,uDistantY),dot(view,uDistantZ)));
+  highp float horizontal=length(d.xz);
+  highp float longitude=horizontal>0.000001?atan(d.z,d.x):0.0;
+  highp vec2 uv=vec2(longitude/6.28318530718+0.5,atan(d.y,horizontal)/3.14159265359+0.5);
+  highp float s=texture2D(uDistantMap,uv).r;
   float brightness=max(scattered.r,max(scattered.g,scattered.b));
   float contrast=1.0-smoothstep(0.001,0.045,brightness);
   float transmission=exp(-0.16/(0.12+max(view.y,0.0)));
-  return vec3(s*s*0.35*contrast*transmission*uDiffuseGain);
+  // Display contrast: suppress the faint diffuse pedestal without changing source coordinates.
+  highp float flux=s*s;
+  highp float visibleFlux=flux*smoothstep(0.001,0.008,flux);
+  return vec3(visibleFlux*0.35*contrast*transmission*uDiffuseGain);
  }
 `;
 export const distantKeys=['uDistantMap','uDistantEnabled','uDiffuseGain','uDistantX','uDistantY','uDistantZ'];
