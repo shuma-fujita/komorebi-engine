@@ -71,10 +71,11 @@ export class MeshRendererA {
   setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
   setStarGain(value){this.starGain=displayGain(value);}
   setDiffuseGain(value){this.diffuseGain=displayGain(value);}
-  setDistantPoints(stars,basis){
+  setFaintPoints(stars,basis){this.setDistantPoints(stars,basis,true);}
+  setDistantPoints(stars,basis,faint=false){
     const gl=this.gl;
-    if(stars!==this.pointField){
-      this.releaseDistantPoints();
+    if(stars!==this[faint?'faintField':'pointField']){
+      this.releaseDistantPoints(faint);
       if(stars&&stars.length){
         const packed=packDistantPoints(stars);
         const program=makeProgram(gl,'attribute vec3 position;\n'+POINT_VERTEX,POINT_FRAGMENT);
@@ -82,21 +83,21 @@ export class MeshRendererA {
           const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
           return {buffer,size,location:gl.getAttribLocation(program,name)};
         });
-        this.distantPoints={program,attrs,count:packed.count,distant:distantLocations(gl,program),uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)]))};
+        this[faint?'faintPoints':'distantPoints']={program,attrs,count:packed.count,distant:distantLocations(gl,program),uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)]))};
       }
-      this.pointField=stars;
+      this[faint?'faintField':'pointField']=stars;
     }
-    this.pointBasis=basis;
+    this[faint?'faintBasis':'pointBasis']=basis;
   }
-  releaseDistantPoints(){
-    const p=this.distantPoints;if(p){for(const a of p.attrs)this.gl.deleteBuffer(a.buffer);this.gl.deleteProgram(p.program);}
-    this.distantPoints=null;this.pointField=null;
+  releaseDistantPoints(faint=false){
+    const p=this[faint?'faintPoints':'distantPoints'];if(p){for(const a of p.attrs)this.gl.deleteBuffer(a.buffer);this.gl.deleteProgram(p.program);}
+    this[faint?'faintPoints':'distantPoints']=null;this[faint?'faintField':'pointField']=null;
   }
-  drawDistantPoints(){
-    const p=this.distantPoints,state=this.atmosphereState;if(!p||!state||!this.pointBasis)return;
+  drawDistantPoints(faint=false){
+    const p=this[faint?'faintPoints':'distantPoints'],state=this.atmosphereState;if(!p||!state||!this[faint?'faintBasis':'pointBasis']||(faint?(this.diffuseGain??1):this.starGain)<=0)return;
     const gl=this.gl,scale=gl.drawingBufferHeight/Math.max(1,this.canvas.clientHeight||gl.drawingBufferHeight);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);this.bindDistantSky(p.distant);
-    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
+    for(const [k,v] of Object.entries(pointState(state,this[faint?'faintBasis':'pointBasis'],scale,faint?(this.diffuseGain??1):this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
     for(const a of p.attrs){gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
     gl.drawArrays(gl.POINTS,0,p.count);
     if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=p.count;}
@@ -451,7 +452,7 @@ export class MeshRendererA {
     gl.stencilMask(255);gl.clearStencil(0);gl.disable(gl.STENCIL_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
     this.drawSky(cam,aspect);
-    this.drawDistantPoints();
+    this.drawDistantPoints(true);this.drawDistantPoints();
     this.drawSkyGuide(cam);
     this.drawSun(cam,aspect);
     this.drawMoon(cam,aspect);
@@ -542,7 +543,7 @@ export class MeshRendererA {
     if(this.sun){this.gl.deleteBuffer(this.sun.buffer);this.gl.deleteProgram(this.sun.program);this.sun=null;}
     if(this.moon){this.gl.deleteProgram(this.moon.program);this.moon=null;}
     if(this.sky){this.gl.deleteProgram(this.sky.program);this.sky=null;}
-    this.releaseSkyGuide();this.releaseDistantPoints();
+    this.releaseSkyGuide();this.releaseDistantPoints();this.releaseDistantPoints(true);
     if(this.distantTexture)this.gl.deleteTexture(this.distantTexture);this.distantTexture=null;this.distantField=null;
     if(this.whiteTexture)this.gl.deleteTexture(this.whiteTexture);
     this.whiteTexture=null;
