@@ -8,6 +8,6 @@ test('one immutable source becomes one GPU vertex with independent flux and colo
  assert.deepEqual(sourceDisplayColor(null),[1,1,1]);assert.throws(()=>packDistantPoints([{direction:[2,0,0],radiance:1}]));
 });
 test('rotation and camera state are uniforms, not vertex changes',()=>{
- const basis=[[1,0,0],[0,1,0],[0,0,1]],state={forward:[0,0,1],right:[1,0,0],up:[0,1,0],sun:[0,-1,0]};
- const s=pointState(state,basis,2);assert.equal(s.uDistantX,basis[0]);assert.equal(s.uPointScale,2);
+ const basis=[[1,0,0],[0,1,0],[0,0,1]],state={forward:[0,0,1],right:[1,0,0],up:[0,1,0],sun:[0,-1,0],viewport:[800,600]};
+ const s=pointState(state,basis,2);assert.equal(s.uDistantX,basis[0]);assert.equal(s.uPointScale,2);assert.deepEqual(s.uSkyViewport,[800,600]);
 });

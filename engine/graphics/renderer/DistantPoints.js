@@ -22,8 +22,8 @@ export const POINT_VERTEX=`
  uniform vec3 uDistantX,uDistantY,uDistantZ;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp,uAtmosphereSun;
  uniform float uPointScale;
- varying vec3 vDirection,vSourceColor;
- varying float vStrength;
+ varying mediump vec3 vDirection,vSourceColor;
+ varying mediump float vStrength;
  ${ATMOSPHERE_MODEL_GLSL}
  void main(){
   vec3 d=uDistantX*position.x+uDistantY*position.y+uDistantZ*position.z;
@@ -43,19 +43,24 @@ export const POINT_VERTEX=`
 `;
 export const POINT_FRAGMENT=`
  precision mediump float;
- varying vec3 vDirection,vSourceColor;
- varying float vStrength;
- uniform vec3 uAtmosphereSun;
+ varying mediump vec3 vDirection,vSourceColor;
+ varying mediump float vStrength;
+ uniform highp vec3 uAtmosphereSun;
+ uniform highp vec3 uSkyForward,uSkyRight,uSkyUp;
+ uniform vec2 uSkyViewport;
  ${ATMOSPHERE_MODEL_GLSL}
  void main(){
   float r=length(gl_PointCoord*2.0-1.0);
   if(r>=1.0||vStrength<=0.0)discard;
   float profile=1.0-smoothstep(0.1,1.0,r);
-  vec3 base=skyRadiance(normalize(vDirection),uAtmosphereSun);
+  vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
+  vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
+  if(view.y<=0.0)discard;
+  vec3 base=skyRadiance(view,uAtmosphereSun);
   gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile),1.0);
  }
 `;
-export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale'];
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport'];
 export function pointState(state,basis,scale){
- return {uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale};
+ return {uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uSkyViewport:state.viewport};
 }
