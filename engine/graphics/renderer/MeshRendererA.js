@@ -413,7 +413,7 @@ export class MeshRendererA {
       }
     }
     if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();sample.drawPhase='relightDraws';}
-    if(activeBits){
+    if(activeBits&&!this.performanceSkipRelight){
       gl.useProgram(this.program);gl.depthFunc(gl.EQUAL);gl.depthMask(false);
       gl.enable(gl.STENCIL_TEST);gl.stencilMask(0);
       for(const mask of [64,128,192]){
@@ -425,6 +425,8 @@ export class MeshRendererA {
       gl.disable(gl.STENCIL_TEST);gl.stencilMask(255);gl.depthFunc(gl.LESS);gl.depthMask(true);
       gl.uniform2f(this.location.shadowEnabled,0,0);
     }
+    // Diagnostic volume-only pass must not leave stencil enabled for alpha or the next frame.
+    if(activeBits&&this.performanceSkipRelight){gl.disable(gl.STENCIL_TEST);gl.stencilMask(255);gl.depthFunc(gl.LESS);gl.depthMask(true);}
     if(sample){sample.relightMs=performance.now()-mark;mark=performance.now();sample.drawPhase='alphaDraws';}
     const alpha=objects.filter(o=>o.visible&&o.opacity>.005&&o.opacity<.999&&!o.surface?.glow);
     alpha.sort((a,b)=>distanceSquared(cam.eye,b.position)-distanceSquared(cam.eye,a.position));

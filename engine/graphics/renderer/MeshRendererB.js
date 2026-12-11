@@ -353,7 +353,7 @@ export class MeshRendererB {
       r.resetState();
       if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();}
       for(const mesh of background)mesh.visible=false;
-      if(bits){
+      if(bits&&!this.performanceSkipRelight){
         for(const mesh of opaque){
           const m=mesh.material;m.depthFunc=T.EqualDepth;m.depthWrite=false;
           m.stencilWrite=true;m.stencilWriteMask=0;m.stencilFunc=T.EqualStencilFunc;
