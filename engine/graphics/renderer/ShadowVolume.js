@@ -51,6 +51,9 @@ export class ShadowVolumePass {
   markVolumes(objects,matrix,source,k){
     const gl=this.gl,sh=this.shadows,dir=source?.direction,bit=64<<k;
     if(!source?.intensity||!dir||dir[1]<=0)return;
+    // Temporary opt-in diagnostic, absent in normal runtime.
+    const diagnostic=globalThis.__komorebiShadowDiagnostic;
+    const stats=diagnostic?{light:k,depthBits:gl.getParameter(gl.DEPTH_BITS),stencilBits:gl.getParameter(gl.STENCIL_BITS),casters:0,surfaces:0,triangles:0,volumeTriangles:0}:null;
     // Lower six bits hold a wrapping winding count; upper two bits retain
     // independent sun/moon masks. Overlap of 64 volumes can alias to zero.
     gl.enable(gl.STENCIL_TEST);gl.stencilMask(63);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
@@ -60,17 +63,19 @@ export class ShadowVolumePass {
     gl.stencilOpSeparate(gl.FRONT,gl.KEEP,gl.DECR_WRAP,gl.KEEP);
     gl.stencilOpSeparate(gl.BACK,gl.KEEP,gl.INCR_WRAP,gl.KEEP);
     gl.useProgram(sh.program);
-    gl.uniformMatrix4fv(sh.matrix,false,matrix);gl.uniform3fv(sh.direction,dir);gl.uniform1f(sh.bias,SHADOW_VOLUME_BIAS_METERS);
+    gl.uniformMatrix4fv(sh.matrix,false,matrix);gl.uniform3fv(sh.direction,dir);gl.uniform1f(sh.bias,diagnostic?.bias??SHADOW_VOLUME_BIAS_METERS);
     for(let i=0;i<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);i++)gl.disableVertexAttribArray(i);
     gl.enableVertexAttribArray(sh.position);
     for(const obj of objects){
       // Opaque material surfaces occlude light just like ordinary mesh faces.
-      if(!castsDirectionalShadow(obj))continue;
+      if(!castsDirectionalShadow(obj)||diagnostic?.excludeSurfaces&&obj.surface)continue;
       const e=this.volumeFor(obj,dir,k);if(!e.count)continue;
+      if(stats){stats.casters++;stats.surfaces+=Number(Boolean(obj.surface));stats.triangles+=obj.geometry.positions.length/9;stats.volumeTriangles+=e.count/3;}
       gl.uniform3fv(sh.offset,obj.position);gl.uniformMatrix3fv(sh.rotation,false,itemRotation(obj));
       gl.bindBuffer(gl.ARRAY_BUFFER,e.buffer);gl.vertexAttribPointer(sh.position,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,e.count);
     }
+    if(stats)diagnostic.report?.(stats,gl);
     gl.disableVertexAttribArray(sh.position);
     gl.disable(gl.DEPTH_TEST);gl.stencilMask(bit);
     gl.stencilFunc(gl.NOTEQUAL,bit,63);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
