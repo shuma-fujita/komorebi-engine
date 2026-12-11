@@ -20,7 +20,7 @@ export function packDistantPoints(stars){
 export const POINT_VERTEX=`
  attribute vec3 aSourceColor;
  attribute float aFlux;
- uniform vec3 uDistantX,uDistantY,uDistantZ;
+ uniform highp vec3 uDistantX,uDistantY,uDistantZ;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp,uAtmosphereSun;
  uniform float uPointScale;
  uniform float uStarGain;
