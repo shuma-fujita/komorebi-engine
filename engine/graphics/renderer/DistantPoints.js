@@ -1,0 +1,61 @@
+import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
+// Appearance mapping, not stellar physics. One immutable vertex per source.
+export function sourceDisplayColor(index){
+ if(index===null||index===undefined)return [1,1,1];
+ const t=Math.max(-.4,Math.min(2,index));
+ const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+ return t<.65?mix([.64,.78,1],[1,1,1],(t+.4)/1.05):mix([1,1,1],[1,.42,.18],(t-.65)/1.35);
+}
+export function packDistantPoints(stars){
+ if(!Array.isArray(stars))throw new TypeError('Invalid distant points');
+ const positions=new Float32Array(stars.length*3),colors=new Float32Array(stars.length*3),flux=new Float32Array(stars.length);
+ stars.forEach((s,i)=>{
+  const d=s.direction,f=s.relativeFlux??s.radiance;
+  if(!Array.isArray(d)||d.length!==3||!d.every(Number.isFinite)||Math.abs(Math.hypot(...d)-1)>1e-6||!Number.isFinite(f)||f<0)throw new TypeError('Invalid distant source');
+  positions.set(d,i*3);colors.set(sourceDisplayColor(s.colorIndex),i*3);flux[i]=f;
+ });
+ return {positions,colors,flux,count:stars.length};
+}
+export const POINT_VERTEX=`
+ attribute vec3 aSourceColor;
+ attribute float aFlux;
+ uniform vec3 uDistantX,uDistantY,uDistantZ;
+ uniform vec3 uSkyForward,uSkyRight,uSkyUp,uAtmosphereSun;
+ uniform float uPointScale;
+ varying vec3 vDirection,vSourceColor;
+ varying float vStrength;
+ ${ATMOSPHERE_MODEL_GLSL}
+ void main(){
+  vec3 d=uDistantX*position.x+uDistantY*position.y+uDistantZ*position.z;
+  float depth=dot(d,uSkyForward);
+  vDirection=d;vSourceColor=aSourceColor;vStrength=0.0;
+  gl_PointSize=1.0;
+  if(depth<=0.001||d.y<=0.0||aFlux<=0.0){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
+  vec3 scatter=solarScatteredRadiance(d,uAtmosphereSun);
+  float brightness=max(scatter.r,max(scatter.g,scatter.b));
+  float contrast=1.0-smoothstep(0.001,0.045,brightness);
+  if(contrast<=0.0){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
+  float transmission=exp(-0.16/(0.12+d.y));
+  vStrength=min(1.0,0.55*sqrt(aFlux))*contrast*transmission;
+  gl_PointSize=clamp((1.25+2.0*pow(aFlux,0.25))*uPointScale,1.0,12.0);
+  gl_Position=vec4(dot(d,uSkyRight)/dot(uSkyRight,uSkyRight),dot(d,uSkyUp)/dot(uSkyUp,uSkyUp),depth,depth);
+ }
+`;
+export const POINT_FRAGMENT=`
+ precision mediump float;
+ varying vec3 vDirection,vSourceColor;
+ varying float vStrength;
+ uniform vec3 uAtmosphereSun;
+ ${ATMOSPHERE_MODEL_GLSL}
+ void main(){
+  float r=length(gl_PointCoord*2.0-1.0);
+  if(r>=1.0||vStrength<=0.0)discard;
+  float profile=1.0-smoothstep(0.1,1.0,r);
+  vec3 base=skyRadiance(normalize(vDirection),uAtmosphereSun);
+  gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile),1.0);
+ }
+`;
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale'];
+export function pointState(state,basis,scale){
+ return {uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale};
+}

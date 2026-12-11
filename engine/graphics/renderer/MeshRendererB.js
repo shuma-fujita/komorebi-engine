@@ -12,6 +12,7 @@ import { sunDiscBelowHorizon, projectSun, skyRgb, SUN_HALO, SUN_FRAGMENT } from 
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
+import {packDistantPoints,POINT_VERTEX,POINT_FRAGMENT,pointUniformNames,pointState} from "./DistantPoints.js";
 import {rasterizeDistantSources,distantUniforms} from "./DistantSources.js";
 import {skyCamera,SKY_FRAGMENT,atmosphereUniforms,syncAtmosphere} from "./Atmosphere.js";
 import {SKY_GUIDE_FRAGMENT,createSkyGuideProjector} from "./SkyPathGuide.js";
@@ -31,6 +32,7 @@ export class MeshRendererB {
     this.sky=null;
     this.distantTexture=null;this.distantField=null;
     this.skyGuide=null;
+    this.distantPoints=null;this.pointField=null;this.pointBasis=null;
     this.canvas = null;
     this.renderer = null;
     this.scene = null;
@@ -61,6 +63,34 @@ export class MeshRendererB {
     }
     u.uDistantMap.value=this.distantTexture;u.uDistantEnabled.value=this.distantTexture&&basis?1:0;
     if(basis){u.uDistantX.value.set(...basis[0]);u.uDistantY.value.set(...basis[1]);u.uDistantZ.value.set(...basis[2]);}
+  }
+  setDistantPoints(stars,basis){
+    const T=this.THREE;
+    if(stars!==this.pointField){
+      this.releaseDistantPoints();
+      if(stars&&stars.length){
+        const packed=packDistantPoints(stars),geometry=new T.BufferGeometry();
+        geometry.setAttribute('position',new T.BufferAttribute(packed.positions,3));
+        geometry.setAttribute('aSourceColor',new T.BufferAttribute(packed.colors,3));
+        geometry.setAttribute('aFlux',new T.BufferAttribute(packed.flux,1));
+        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:k==='uPointScale'?1:new T.Vector3()}]));
+        const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
+        const mesh=new T.Points(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=-100000.75;mesh.visible=false;
+        this.scene.add(mesh);this.distantPoints=mesh;
+      }
+      this.pointField=stars;
+    }
+    this.pointBasis=basis;
+  }
+  releaseDistantPoints(){
+    const p=this.distantPoints;if(p){this.scene?.remove(p);p.geometry.dispose();p.material.dispose();}
+    this.distantPoints=null;this.pointField=null;
+  }
+  syncDistantPoints(state){
+    const p=this.distantPoints;if(!p)return;
+    p.visible=Boolean(state&&this.pointBasis);if(!p.visible)return;
+    const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
+    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   createSurface(positions,uvs){return createSurface(positions,uvs);}
@@ -175,7 +205,7 @@ export class MeshRendererB {
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
     const state=basis?{...basis,sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
-    this.sky.visible=Boolean(state);
+    this.sky.visible=Boolean(state);this.syncDistantPoints(state);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
   }
 
@@ -343,7 +373,7 @@ export class MeshRendererB {
 
   renderVolumes(objects){
     const T=this.THREE,r=this.renderer,gl=r.getContext(),camera=this.camera;
-    const background=[this.sky,...(this.skyGuide?.meshes??[]),this.sun,this.moon].filter(Boolean);
+    const background=[this.sky,this.distantPoints,...(this.skyGuide?.meshes??[]),this.sun,this.moon].filter(Boolean);
     const skyVisibility=background.map(m=>m.visible);
     const opaque=[],transparent=[];
     for(const mesh of this.meshes.values())if(mesh.visible){
@@ -487,6 +517,7 @@ export class MeshRendererB {
     this.geometries.clear();
     this.shadowVolumes?.dispose();this.shadowVolumes=null;
     this.distantTexture?.dispose();this.distantTexture=null;this.distantField=null;
+    this.releaseDistantPoints();
     this.renderer?.dispose();
     if(this.sun){this.scene?.remove(this.sun);this.sun.geometry.dispose();this.sun.material.dispose();this.sun=null;}
     if(this.moon){this.scene?.remove(this.moon);this.moon.geometry.dispose();this.moon.material.dispose();this.moon=null;}
