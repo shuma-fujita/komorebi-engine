@@ -1,4 +1,4 @@
-import {ScreenRelightPass} from "./ScreenRelightPass.js";
+import {MeshDrawState} from "./MeshDrawState.js";
 import {itemRotation,cameraBasis} from "./RenderPose.js";
 /**
  * Renderer A / mesh profile. Independent raw WebGL1 backend.
@@ -36,8 +36,8 @@ export class MeshRendererA {
     this.shadowVolumes=null;
     this.buffers = new Map();
     this.lastFrameId = -1;
-    this.screenRelight=null;
-    this.screenRelightStatus="legacy";
+    this.relightOptimizationStatus="legacy";
+    this.drawState=null;
   }
 
   setLighting(input) { this.lighting=createLighting(input); this.nightEmissionEnabled=sunDiscBelowHorizon(this.lighting.directional.direction); }
@@ -136,22 +136,13 @@ export class MeshRendererA {
         gl_FragColor=vec4(color,uOpacity);
       }`;
     this.program=makeProgram(gl,vs,fs);
-    this.meshShaderSources={vs,fs};
     this.initializeSun();
     this.initializeMoon();
     this.initializeSky();
     this.whiteTexture=this.createSurfaceTexture();
     this.shadowVolumes=new ShadowVolumePass(gl);
-    this.location=this.meshLocations(this.program);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(.75,.84,.77,1);
-    if(this.renderSettings?.background?.color){const rgb=hexRgb(this.renderSettings.background.color);gl.clearColor(...rgb,1);}
-    this.resize();
-    return this;
-  }
-  meshLocations(p){const gl=this.gl;return {
+    const p=this.program;
+    this.location={
       position:gl.getAttribLocation(p,"aPosition"),
       normal:gl.getAttribLocation(p,"aNormal"),
       ...this.lightingLocations(p),
@@ -171,17 +162,16 @@ export class MeshRendererA {
       rotation:gl.getUniformLocation(p,"uRotation"),
       opacity:gl.getUniformLocation(p,"uOpacity")
     };
-  }
-  bindMeshFrame(program,locations,matrix,view){
-    const gl=this.gl;this.location=locations;gl.useProgram(program);
-    gl.uniformMatrix4fv(locations.matrix,false,matrix);
-    gl.uniformMatrix4fv(locations.view,false,view);
-    this.bindLighting(locations);gl.uniform2f(locations.shadowEnabled,0,0);
-    gl.activeTexture(gl.TEXTURE0);gl.uniform1i(locations.image,0);gl.uniform1i(locations.emissionMask,1);
-    const fog=this.renderSettings?.fog,mode=!fog?0:fog.enabled===false?3:fog.mode==='exp2'?2:1;
-    gl.uniform1f(locations.sharedFogMode,mode);gl.uniform1f(locations.fogStart,fog?.start??1000);
-    gl.uniform1f(locations.fogEnd,fog?.end??2200);gl.uniform1f(locations.fogDensity,fog?.density??.008);
-    gl.uniform3fv(locations.fogColor,hexRgb(fog?.color??'#c0d6c5'));
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(.75,.84,.77,1);
+    if(this.renderSettings?.background?.color){
+      const rgb=hexRgb(this.renderSettings.background.color);
+      gl.clearColor(...rgb,1);
+    }
+    this.resize();
+    return this;
   }
 
   initializeSun(){
@@ -350,6 +340,8 @@ export class MeshRendererA {
 
   draw(object) {
     const gl=this.gl,l=this.location,entry=this.prepare(object.geometry);
+    const state=this.drawState;
+    if(state){state.draw(object,entry,this.nightEmissionEnabled);if(this.performanceSample){this.performanceSample[this.performanceSample.drawPhase]++;this.performanceSample.drawVertices+=entry.count;}return;}
     gl.uniform3fv(l.offset,object.position);
     gl.uniformMatrix3fv(l.rotation,false,itemRotation(object));
     gl.uniform1f(l.opacity,object.opacity);
@@ -389,25 +381,25 @@ export class MeshRendererA {
     const objects=frameObjects(snapshot,surfaces),sample=this.performanceSample;
     let mark=sample?performance.now():0;
     if(sample){sample.backend='A';sample.drawPhase='normalDraws';sample.objects=objects.length;sample.surfaceMeshes=surfaces.length;}
-    let experiment=null;
-    this.screenRelightStatus="legacy";
-    if(this.performanceScreenRelight){
-      try{
-        if(!this.screenRelight)this.screenRelight=new ScreenRelightPass(gl,this.meshShaderSources,makeProgram,p=>this.meshLocations(p));
-        this.screenRelight.prepare(gl.drawingBufferWidth,gl.drawingBufferHeight);
-        experiment=this.screenRelight;experiment.beginBackground();this.screenRelightStatus="screen";
-      }catch(error){this.screenRelight?.dispose();this.screenRelight=null;this.screenRelightStatus="fallback: "+String(error);gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
-    }else if(this.screenRelight){this.screenRelight.dispose();this.screenRelight=null;}
-    if(sample)sample.screenRelightStatus=this.screenRelightStatus;
     gl.stencilMask(255);gl.clearStencil(0);gl.disable(gl.STENCIL_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
     this.drawSky(cam,aspect);
     this.drawSkyGuide(cam);
     this.drawSun(cam,aspect);
     this.drawMoon(cam,aspect);
-    const legacyLocation=this.location;
-    if(experiment){experiment.beginOpaque();gl.disable(gl.BLEND);this.bindMeshFrame(experiment.program,experiment.locations,matrix,view);}
-    else this.bindMeshFrame(this.program,legacyLocation,matrix,view);
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(this.location.matrix,false,matrix);
+    gl.uniformMatrix4fv(this.location.view,false,view);
+    this.bindLighting(this.location);
+    gl.uniform2f(this.location.shadowEnabled,0,0);
+    gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.location.image,0);gl.uniform1i(this.location.emissionMask,1);
+    const fog=this.renderSettings?.fog;
+    const mode=!fog?0:fog.enabled===false?3:fog.mode==='exp2'?2:1;
+    gl.uniform1f(this.location.sharedFogMode,mode);
+    gl.uniform1f(this.location.fogStart,fog?.start??1000);
+    gl.uniform1f(this.location.fogEnd,fog?.end??2200);
+    gl.uniform1f(this.location.fogDensity,fog?.density??.008);
+    gl.uniform3fv(this.location.fogColor,hexRgb(fog?.color??'#c0d6c5'));
     // Transparent surfaces are blended after opaque objects and do not write depth.
     gl.depthMask(true);
     for(const obj of objects) {
@@ -426,19 +418,19 @@ export class MeshRendererA {
       }
     }
     if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();sample.drawPhase='relightDraws';}
-    if(experiment){
-      const composites=experiment.compose(this.performanceSkipRelight?0:activeBits);
-      if(sample){sample.relightDraws+=composites;sample.drawVertices+=composites*4;}
-      this.bindMeshFrame(this.program,legacyLocation,matrix,view);
-    }else if(activeBits&&!this.performanceSkipRelight){
+    this.relightOptimizationStatus=this.performanceOptimizeRelight?'state-cache':'legacy';
+    if(activeBits&&!this.performanceSkipRelight){
       gl.useProgram(this.program);gl.depthFunc(gl.EQUAL);gl.depthMask(false);
       gl.enable(gl.STENCIL_TEST);gl.stencilMask(0);
-      for(const mask of [64,128,192]){
+      // Cache only redundant draw state during relighting. Preserve geometry, order,
+      // stencil, depth, material math and native multisample coverage.
+      if(this.performanceOptimizeRelight)this.drawState=new MeshDrawState(gl,this.location,this.whiteTexture,sample);
+      try{for(const mask of [64,128,192]){
         if((mask&activeBits)!==mask)continue;
         gl.stencilFunc(gl.EQUAL,mask,192);
         gl.uniform2f(this.location.shadowEnabled,mask&64?1:0,mask&128?1:0);
         for(const obj of objects)if(obj.visible&&obj.opacity>=.999&&!obj.surface?.glow)this.draw(obj);
-      }
+      }}finally{this.drawState=null;}
       gl.disable(gl.STENCIL_TEST);gl.stencilMask(255);gl.depthFunc(gl.LESS);gl.depthMask(true);
       gl.uniform2f(this.location.shadowEnabled,0,0);
     }
@@ -456,7 +448,6 @@ export class MeshRendererA {
       }
     }
     gl.depthMask(true);
-    if(experiment){experiment.present(this.performanceScreenAA!==false);if(sample){sample.alphaDraws++;sample.drawVertices+=4;}}
     if(sample)sample.alphaMs=performance.now()-mark;
     this.lastFrameId=snapshot.frameId;
   }
@@ -479,7 +470,6 @@ export class MeshRendererA {
       for(const buffer of Object.values(item.buffers))this.gl.deleteBuffer(buffer);
     }
     this.buffers.clear();
-    this.screenRelight?.dispose();this.screenRelight=null;
     this.shadowVolumes?.dispose();this.shadowVolumes=null;
     if(this.sun){this.gl.deleteBuffer(this.sun.buffer);this.gl.deleteProgram(this.sun.program);this.sun=null;}
     if(this.moon){this.gl.deleteProgram(this.moon.program);this.moon=null;}
