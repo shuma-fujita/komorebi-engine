@@ -29,14 +29,15 @@ export class ShadowVolumePass {
       corner:gl.getAttribLocation(mark,"aCorner")};
   }
 
-  volumeFor(obj,dir,k){
+  volumeFor(obj,dir,k,sample){
     const gl=this.gl,g=obj.geometry;
     const local=inverseRotate(itemRotation(obj),dir);
     let pair=this.volumeCache.get(g);
     if(!pair){pair=[];this.volumeCache.set(g,pair);}
     let entry=pair[k];
     const key=local.join(",");
-    if(entry?.key===key)return entry;
+    if(entry?.key===key){if(sample)sample.shadowCacheHits++;return entry;}
+    if(sample)sample.shadowCacheMisses++;
     if(!entry){entry={buffer:gl.createBuffer()};pair[k]=entry;}
     const verts=buildVolume(g.positions,local);
     gl.bindBuffer(gl.ARRAY_BUFFER,entry.buffer);
@@ -45,7 +46,7 @@ export class ShadowVolumePass {
     return entry;
   }
 
-  markVolumes(objects,matrix,source,k){
+  markVolumes(objects,matrix,source,k,sample){
     const gl=this.gl,sh=this.shadows,dir=source?.direction,bit=64<<k;
     if(!source?.intensity||!dir||dir[1]<=0)return;
     // Lower six bits hold a wrapping winding count; upper two bits retain
@@ -63,17 +64,19 @@ export class ShadowVolumePass {
     for(const obj of objects){
       // Opaque material surfaces occlude light just like ordinary mesh faces.
       if(!castsDirectionalShadow(obj))continue;
-      const e=this.volumeFor(obj,dir,k);if(!e.count)continue;
+      if(sample)sample.shadowCasters++;
+      const e=this.volumeFor(obj,dir,k,sample);if(!e.count)continue;
       gl.uniform3fv(sh.offset,obj.position);gl.uniformMatrix3fv(sh.rotation,false,itemRotation(obj));
       gl.bindBuffer(gl.ARRAY_BUFFER,e.buffer);gl.vertexAttribPointer(sh.position,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,e.count);
+      if(sample){sample.shadowDraws++;sample.drawVertices+=e.count;}
     }
     gl.disableVertexAttribArray(sh.position);
     gl.disable(gl.DEPTH_TEST);gl.stencilMask(bit);
     gl.stencilFunc(gl.NOTEQUAL,bit,63);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
     gl.useProgram(sh.mark);gl.bindBuffer(gl.ARRAY_BUFFER,this.quad);
     gl.enableVertexAttribArray(sh.corner);gl.vertexAttribPointer(sh.corner,2,gl.FLOAT,false,0,0);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disableVertexAttribArray(sh.corner);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(sample){sample.shadowDraws++;sample.drawVertices+=4;}gl.disableVertexAttribArray(sh.corner);
     gl.stencilMask(63);gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.stencilMask(0);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
     gl.colorMask(true,true,true,true);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);

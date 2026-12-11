@@ -199,7 +199,7 @@ export class MeshRendererA {
     gl.uniform1f(s.halo,SUN_HALO);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
     gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}
     gl.disableVertexAttribArray(s.corner);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
@@ -229,7 +229,7 @@ export class MeshRendererA {
     gl.uniform3fv(m.sky,skyRgb(this.renderSettings?.background?.color));
     gl.bindBuffer(gl.ARRAY_BUFFER,this.sun.buffer);gl.enableVertexAttribArray(m.corner);
     gl.vertexAttribPointer(m.corner,2,gl.FLOAT,false,0,0);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}
     gl.disableVertexAttribArray(m.corner);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
@@ -249,7 +249,7 @@ export class MeshRendererA {
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
     gl.bindBuffer(gl.ARRAY_BUFFER,this.sun.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disableVertexAttribArray(s.corner);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}gl.disableVertexAttribArray(s.corner);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
 
@@ -297,7 +297,7 @@ export class MeshRendererA {
       gl.uniform3fv(s.color,s.colors[i]);
       gl.bindBuffer(gl.ARRAY_BUFFER,s.buffers[i]);
       gl.vertexAttribPointer(s.position,3,gl.FLOAT,false,0,0);
-      gl.drawArrays(gl.TRIANGLES,0,s.counts[i]);
+      gl.drawArrays(gl.TRIANGLES,0,s.counts[i]);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=s.counts[i];}
     }
     gl.disableVertexAttribArray(s.position);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
@@ -318,6 +318,7 @@ export class MeshRendererA {
   prepare(geometry) {
     if(this.buffers.has(geometry))return this.buffers.get(geometry);
     const gl=this.gl,buffers={};
+    if(this.performanceSample)this.performanceSample.geometryBuilds++;
     for(const [key,values] of [
       ["position",geometry.positions],["normal",geometry.normals],["color",geometry.colors],["uv",geometry.uvs]
     ]){
@@ -326,7 +327,7 @@ export class MeshRendererA {
       if(!buffer)throw new Error("Renderer A: buffer allocation failed");
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);
-      buffers[key]=buffer;
+      buffers[key]=buffer;if(this.performanceSample)this.performanceSample.bufferUploads++;
     }
     const entry={buffers,count:geometry.vertexCount};
     this.buffers.set(geometry,entry);
@@ -358,6 +359,7 @@ export class MeshRendererA {
       gl.vertexAttribPointer(attrib,key==="uv"?2:3,gl.FLOAT,false,0,0);
     }
     gl.drawArrays(gl.TRIANGLES,0,entry.count);
+    if(this.performanceSample){this.performanceSample[this.performanceSample.drawPhase]++;this.performanceSample.drawVertices+=entry.count;}
   }
 
   render(snapshot,surfaces=[]) {
@@ -371,7 +373,9 @@ export class MeshRendererA {
     const matrix=multiply(
       infinitePerspective(cam.fovDegrees*Math.PI/180,aspect,cam.near),view
     );
-    const objects=frameObjects(snapshot,surfaces);
+    const objects=frameObjects(snapshot,surfaces),sample=this.performanceSample;
+    let mark=sample?performance.now():0;
+    if(sample){sample.backend='A';sample.drawPhase='normalDraws';sample.objects=objects.length;sample.surfaceMeshes=surfaces.length;}
     gl.stencilMask(255);gl.clearStencil(0);gl.disable(gl.STENCIL_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
     this.drawSky(cam,aspect);
@@ -397,6 +401,7 @@ export class MeshRendererA {
       if(obj.shape!=="mesh")throw new TypeError("Renderer A supports mesh profile only");
       if(obj.visible && obj.opacity>=.999&&!obj.surface?.glow)this.draw(obj);
     }
+    if(sample){sample.normalMs=performance.now()-mark;mark=performance.now();}
     // First opaque pass establishes camera depth. Re-shade only masked pixels
     // using the original material/fog/emission equation, not a dark overlay.
     const sources=[this.lighting.directional,this.lighting.reflected];
@@ -404,9 +409,10 @@ export class MeshRendererA {
     for(let k=0;k<2;k++){
       const source=sources[k];
       if(source?.intensity&&source.direction?.[1]>0){
-        this.shadowVolumes.markVolumes(objects,matrix,source,k);activeBits|=64<<k;
+        this.shadowVolumes.markVolumes(objects,matrix,source,k,sample);activeBits|=64<<k;
       }
     }
+    if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();sample.drawPhase='relightDraws';}
     if(activeBits){
       gl.useProgram(this.program);gl.depthFunc(gl.EQUAL);gl.depthMask(false);
       gl.enable(gl.STENCIL_TEST);gl.stencilMask(0);
@@ -419,6 +425,7 @@ export class MeshRendererA {
       gl.disable(gl.STENCIL_TEST);gl.stencilMask(255);gl.depthFunc(gl.LESS);gl.depthMask(true);
       gl.uniform2f(this.location.shadowEnabled,0,0);
     }
+    if(sample){sample.relightMs=performance.now()-mark;mark=performance.now();sample.drawPhase='alphaDraws';}
     const alpha=objects.filter(o=>o.visible&&o.opacity>.005&&o.opacity<.999&&!o.surface?.glow);
     alpha.sort((a,b)=>distanceSquared(cam.eye,b.position)-distanceSquared(cam.eye,a.position));
     gl.depthMask(false);
@@ -430,6 +437,7 @@ export class MeshRendererA {
       }
     }
     gl.depthMask(true);
+    if(sample)sample.alphaMs=performance.now()-mark;
     this.lastFrameId=snapshot.frameId;
   }
 

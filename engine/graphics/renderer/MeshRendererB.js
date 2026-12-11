@@ -226,6 +226,7 @@ export class MeshRendererB {
   geometryFor(descriptor) {
     if(this.geometries.has(descriptor))return this.geometries.get(descriptor);
     const THREE=this.THREE;
+    if(this.performanceSample)this.performanceSample.geometryBuilds++;
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute("position",new THREE.Float32BufferAttribute(descriptor.positions,3));
     geometry.setAttribute("normal",new THREE.Float32BufferAttribute(descriptor.normals,3));
@@ -336,16 +337,21 @@ export class MeshRendererB {
     const intensities=lights.map(l=>l.intensity);
     const sources=[this.lighting.directional,this.lighting.reflected];
     let bits=0;
+    const sample=this.performanceSample;
+    let mark=sample?performance.now():0;
+    const count=phase=>{if(sample){sample[phase]+=r.info.render.calls;sample.drawVertices+=r.info.render.triangles*3;}};
     try{
       for(const mesh of transparent)mesh.visible=false;
       r.clear(true,true,true);
-      r.render(this.scene,camera);
+      r.render(this.scene,camera);count('normalDraws');
+      if(sample){sample.normalMs=performance.now()-mark;mark=performance.now();}
       const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
       r.resetState();
       for(let k=0;k<2;k++)if(sources[k]?.intensity&&sources[k].direction?.[1]>0){
-        this.shadowVolumes.markVolumes(objects,matrix,sources[k],k);bits|=64<<k;
+        this.shadowVolumes.markVolumes(objects,matrix,sources[k],k,sample);bits|=64<<k;
       }
       r.resetState();
+      if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();}
       for(const mesh of background)mesh.visible=false;
       if(bits){
         for(const mesh of opaque){
@@ -357,13 +363,15 @@ export class MeshRendererB {
           if((mask&bits)!==mask)continue;
           for(let k=0;k<2;k++)lights[k].intensity=mask&(64<<k)?0:intensities[k];
           for(const mesh of opaque)mesh.material.stencilRef=mask;
-          r.render(this.scene,camera);
+          r.render(this.scene,camera);count('relightDraws');
         }
       }
+      if(sample){sample.relightMs=performance.now()-mark;mark=performance.now();}
       for(const mesh of opaque)mesh.visible=false;
       for(const mesh of transparent)mesh.visible=true;
       for(let k=0;k<2;k++)lights[k].intensity=intensities[k];
-      r.render(this.scene,camera);
+      r.render(this.scene,camera);count('alphaDraws');
+      if(sample)sample.alphaMs=performance.now()-mark;
     }finally{
       for(const mesh of opaque){mesh.visible=true;const m=mesh.material;m.depthFunc=T.LessEqualDepth;m.depthWrite=true;m.stencilWrite=false;m.stencilWriteMask=255;}
       for(const mesh of transparent)mesh.visible=true;
@@ -379,6 +387,8 @@ export class MeshRendererB {
        !Array.isArray(snapshot?.camera?.eye) ||
        !Array.isArray(snapshot?.camera?.target) ||
        !Array.isArray(snapshot?.objects))throw new TypeError("Renderer B expects MeshRenderSnapshot");
+    const sample=this.performanceSample,started=sample?performance.now():0;
+    if(sample){sample.backend='B';sample.bufferUploads=null;sample.backgroundDraws=null;}
     const {eye,target,near,far,fovDegrees}=snapshot.camera;
     this.resize();
     this.camera.position.set(...eye);
@@ -395,6 +405,7 @@ export class MeshRendererB {
     this.updateSun(snapshot.camera);
     this.updateMoon(snapshot.camera);
     const objects=frameObjects(snapshot,surfaces);
+    if(sample){sample.objects=objects.length;sample.surfaceMeshes=surfaces.length;}
     const active=new Set();
     for(const item of objects){
       if(item.shape!=="mesh")throw new TypeError("Renderer B supports mesh profile only");
@@ -432,6 +443,7 @@ export class MeshRendererB {
     for(const [id,mesh] of this.meshes)if(!active.has(id)){
       this.scene.remove(mesh);mesh.material.dispose();this.meshes.delete(id);
     }
+    if(sample)sample.meshUpdateMs=performance.now()-started;
     this.renderVolumes(objects);
     this.lastFrameId=snapshot.frameId;
   }
