@@ -69,6 +69,7 @@ export class MeshRendererB {
   }
   setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
   setStarGain(value){this.starGain=displayGain(value);}
+  setDiffuseGain(value){this.diffuseGain=displayGain(value);}
   setDistantPoints(stars,basis){
     const T=this.THREE;
     if(stars!==this.pointField){
@@ -213,7 +214,7 @@ export class MeshRendererB {
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
     const state=basis?{...basis,sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
-    this.sky.visible=Boolean(state);this.sky.material.uniforms.uDiffuseGain.value=this.isDiffuseSky?this.starGain:1;this.syncDistantPoints(state);
+    this.sky.visible=Boolean(state);this.sky.material.uniforms.uDiffuseGain.value=this.isDiffuseSky?(this.diffuseGain??1):1;this.syncDistantPoints(state);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
   }
 

@@ -70,6 +70,7 @@ export class MeshRendererA {
   }
   setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
   setStarGain(value){this.starGain=displayGain(value);}
+  setDiffuseGain(value){this.diffuseGain=displayGain(value);}
   setDistantPoints(stars,basis){
     const gl=this.gl;
     if(stars!==this.pointField){
@@ -305,7 +306,7 @@ export class MeshRendererA {
   }
   bindDistantSky(d){
      const gl=this.gl,enabled=Boolean(this.distantTexture&&this.distantBasis);
-     gl.uniform1f(d.uDistantEnabled,enabled?1:0);gl.uniform1f(d.uDiffuseGain,this.isDiffuseSky?this.starGain:1);gl.uniform1i(d.uDistantMap,0);
+     gl.uniform1f(d.uDistantEnabled,enabled?1:0);gl.uniform1f(d.uDiffuseGain,this.isDiffuseSky?(this.diffuseGain??1):1);gl.uniform1i(d.uDistantMap,0);
      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,enabled?this.distantTexture:this.whiteTexture);
      if(enabled){gl.uniform3fv(d.uDistantX,this.distantBasis[0]);gl.uniform3fv(d.uDistantY,this.distantBasis[1]);gl.uniform3fv(d.uDistantZ,this.distantBasis[2]);}
   }
