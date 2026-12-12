@@ -1,5 +1,3 @@
-import {HDR_COMPOSITE_GLSL} from "./HdrComposite.js";
-import {distantHdrBounds} from "./HdrPointBounds.js";
 import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment,createMeshHdrA} from "./MeshHdrA.js";
 import {prepareDiscRadiance,discLocations,bindDisc} from './DiscRadiance.js';
 import {bindSkyTransfer} from './LightTransfer.js';
@@ -108,7 +106,7 @@ export class MeshRendererA {
           const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
           return {buffer,size,location:gl.getAttribLocation(program,name)};
         });
-        this.distantPoints={program,attrs,count:packed.count,positions:packed.positions,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)])),vertex,hdr:null};
+        this.distantPoints={program,attrs,count:packed.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)])),vertex,hdr:null};
       }
       this.pointField=stars;
     }
@@ -121,24 +119,18 @@ export class MeshRendererA {
   drawDistantPoints(){
     const points=this.distantPoints,state=this.atmosphereState;if(!points||!state||!this.pointBasis)return;
     let p=points;
-    if(this.hdrObserver){if(!points.hdr){const program=makeProgram(this.gl,points.vertex,hdrPointFragment(POINT_FRAGMENT).replace('void main(){','uniform sampler2D uHdrPrevious;\n'+HDR_COMPOSITE_GLSL+'\nvoid main(){').replace('gl_FragColor=vec4(vSourceColor*transmission*vStrength,profile);','gl_FragColor=vec4(hdrComposite(texture2D(uHdrPrevious,gl_FragCoord.xy/uSkyViewport).rgb,vSourceColor*transmission*vStrength,profile,true),1.0);'));points.hdr={program,attrs:points.attrs.map((a,i)=>({...a,location:this.gl.getAttribLocation(program,["position","aSourceColor","aFlux"][i])})),count:points.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,this.gl.getUniformLocation(program,k)]))};}p=points.hdr;}
+    if(this.hdrObserver){if(!points.hdr){const program=makeProgram(this.gl,points.vertex,hdrPointFragment(POINT_FRAGMENT));points.hdr={program,attrs:points.attrs.map((a,i)=>({...a,location:this.gl.getAttribLocation(program,["position","aSourceColor","aFlux"][i])})),count:points.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,this.gl.getUniformLocation(program,k)]))};}p=points.hdr;}
     const gl=this.gl,scale=gl.drawingBufferHeight/Math.max(1,this.canvas.clientHeight||gl.drawingBufferHeight);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);
     bindPhysicalSky(gl,p.uniforms,state);
      bindSkyTransfer(gl,p.uniforms,state);
      for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
+    if(this.hdrObserver)gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
     for(const a of p.attrs){if(a.location<0)continue;gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
-    if(this.hdrObserver){
-      const loc=gl.getUniformLocation(p.program,"uHdrPrevious"),draws=[];
-      for(let i=0;i<p.count;i++){
-        const bounds=distantHdrBounds(points.positions.subarray(i*3,i*3+3),this.pointBasis,state,gl.drawingBufferWidth,gl.drawingBufferHeight);
-        if(bounds===false)continue;
-        draws.push({bounds,draw:read=>{gl.disable(gl.DEPTH_TEST);gl.useProgram(p.program);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,read.texture);gl.uniform1i(loc,4);gl.activeTexture(gl.TEXTURE0);gl.drawArrays(gl.POINTS,i,1);}});
-      }
-      this.hdrRuntime.composite(draws);
-    }else gl.drawArrays(gl.POINTS,0,p.count);
+    gl.drawArrays(gl.POINTS,0,p.count);
     if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=p.count;}
     for(const a of p.attrs)if(a.location>=0)gl.disableVertexAttribArray(a.location);
+    if(this.hdrObserver)gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
   setDiscRadiance(input){this.discRadiance=prepareDiscRadiance(input);}
@@ -223,11 +215,7 @@ export class MeshRendererA {
       varying float vHaze;
       varying float vFogDepth;
       uniform float uOpacity;
-      uniform bool uHdrObserver,uHdrComposite;
-      uniform sampler2D uHdrPrevious;
-      uniform vec2 uHdrSize;
-      ${HDR_COMPOSITE_GLSL}
-      vec4 hdrOutput(vec3 rgb,float alpha,bool additive){return vec4(uHdrComposite?hdrComposite(texture2D(uHdrPrevious,gl_FragCoord.xy/uHdrSize).rgb,rgb,alpha,additive):rgb,1.0);}
+      uniform bool uHdrObserver;
       uniform float uSharedFogMode;
       uniform float uFogStart;
       uniform float uFogEnd;
@@ -240,7 +228,7 @@ export class MeshRendererA {
           if(uSharedFogMode<0.5)fade=1.0-vHaze;
           else if(uSharedFogMode<1.5)fade=1.0-clamp((vFogDepth-uFogStart)/max(.0001,uFogEnd-uFogStart),0.0,1.0);
           else if(uSharedFogMode<2.5)fade=exp(-pow(uFogDensity*vFogDepth,2.0));
-          gl_FragColor=uHdrObserver?hdrOutput(emissionSrgbToLinear(glow.rgb),glow.a,true):vec4(glow.rgb,glow.a*fade);return;
+          gl_FragColor=vec4(uHdrObserver?emissionSrgbToLinear(glow.rgb):glow.rgb,glow.a*(uHdrObserver?1.0:fade));return;
         }
         vec3 base=vColor;
         if(uUseImage){vec4 texel=texture2D(uImage,vUV);base=mix(base,texel.rgb,texel.a);}
@@ -254,7 +242,7 @@ export class MeshRendererA {
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
           if(coverage>0.0)lit=uHdrObserver?addSurfaceEmission(lit,base,uEmissionTint,uEmissionStrength,coverage):emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
         }
-        if(uHdrObserver){gl_FragColor=hdrOutput(max(lit,vec3(0.0)),uOpacity,false);return;}
+        if(uHdrObserver){gl_FragColor=vec4(max(lit,vec3(0.0)),uOpacity);return;}
         vec3 color;
         if(uSharedFogMode<0.5) color=mix(lit,vec3(.76,.84,.73),vHaze);
         else {
@@ -292,7 +280,6 @@ export class MeshRendererA {
       offset:gl.getUniformLocation(p,"uOffset"),
       rotation:gl.getUniformLocation(p,"uRotation"),
       hdrObserver:gl.getUniformLocation(p,"uHdrObserver"),
-      hdrComposite:gl.getUniformLocation(p,"uHdrComposite"),hdrPrevious:gl.getUniformLocation(p,"uHdrPrevious"),hdrSize:gl.getUniformLocation(p,"uHdrSize"),
       opacity:gl.getUniformLocation(p,"uOpacity")
     };
     gl.enable(gl.BLEND);
@@ -486,7 +473,7 @@ export class MeshRendererA {
   }
 
 
-  draw(object,first=0,count=null) {
+  draw(object) {
     const gl=this.gl,l=this.location,entry=this.prepare(object.geometry);
     const front=object.geometry.side==='front'||Boolean(object.surface?.glow);
     if(this.frontCull!==front){if(front){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}else gl.disable(gl.CULL_FACE);this.frontCull=front;}
@@ -513,16 +500,8 @@ export class MeshRendererA {
       gl.enableVertexAttribArray(attrib);
       gl.vertexAttribPointer(attrib,key==="uv"?2:3,gl.FLOAT,false,0,0);
     }
-    gl.drawArrays(gl.TRIANGLES,first,count??entry.count);
-    if(this.performanceSample){this.performanceSample[this.performanceSample.drawPhase]++;this.performanceSample.drawVertices+=count??entry.count;}
-  }
-
-  compositeMeshes(objects){
-    const gl=this.gl,l=this.location,draws=[];
-    for(const obj of objects)for(let first=0;first<obj.geometry.vertexCount;first+=3)draws.push({bounds:null,draw:read=>{
-      gl.useProgram(this.program);gl.enable(gl.DEPTH_TEST);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,read.texture);gl.uniform1i(l.hdrPrevious,4);gl.activeTexture(gl.TEXTURE0);this.draw(obj,first,3);
-    }});
-    gl.uniform1i(l.hdrComposite,1);try{this.hdrRuntime.composite(draws);}finally{gl.uniform1i(l.hdrComposite,0);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.whiteTexture);gl.activeTexture(gl.TEXTURE0);}
+    gl.drawArrays(gl.TRIANGLES,0,entry.count);
+    if(this.performanceSample){this.performanceSample[this.performanceSample.drawPhase]++;this.performanceSample.drawVertices+=entry.count;}
   }
 
   render(snapshot,surfaces=[]) {
@@ -535,9 +514,9 @@ export class MeshRendererA {
     if(!this.hdrObserver)return this.renderScene(snapshot,surfaces,aspect,cam);
     this.validateHdrFrame();
     if(!this.hdrRuntime)this.hdrRuntime=createMeshHdrA(gl,this.hdrObserver);
-    const clear=gl.getParameter(gl.COLOR_CLEAR_VALUE),previous=gl.getParameter(gl.FRAMEBUFFER_BINDING),blend=gl.isEnabled(gl.BLEND);
+    const clear=gl.getParameter(gl.COLOR_CLEAR_VALUE),previous=gl.getParameter(gl.FRAMEBUFFER_BINDING);
     try{this.hdrRuntime.begin(gl.drawingBufferWidth,gl.drawingBufferHeight);gl.clearColor(0,0,0,1);this.renderScene(snapshot,surfaces,aspect,cam);this.hdrStatus=this.hdrRuntime.finish(performance.now());}
-    finally{gl.bindFramebuffer(gl.FRAMEBUFFER,previous);gl.clearColor(...clear);blend?gl.enable(gl.BLEND):gl.disable(gl.BLEND);gl.depthMask(true);gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);}
+    finally{gl.bindFramebuffer(gl.FRAMEBUFFER,previous);gl.clearColor(...clear);}
   }
   renderScene(snapshot,surfaces,aspect,cam){
     const gl=this.gl;
@@ -548,7 +527,6 @@ export class MeshRendererA {
     const objects=frameObjects(snapshot,surfaces),sample=this.performanceSample;
     let mark=sample?performance.now():0;
     if(sample){sample.backend='A';sample.drawPhase='normalDraws';sample.objects=objects.length;sample.surfaceMeshes=surfaces.length;}
-    if(this.hdrObserver)gl.disable(gl.BLEND);
     gl.stencilMask(255);gl.clearStencil(0);gl.disable(gl.STENCIL_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
     this.drawSky(cam,aspect);
@@ -561,8 +539,6 @@ export class MeshRendererA {
     gl.uniformMatrix4fv(this.location.view,false,view);
     this.bindLighting(this.location);
     gl.uniform1i(this.location.hdrObserver,this.hdrObserver?1:0);
-    gl.uniform1i(this.location.hdrComposite,0);gl.uniform1i(this.location.hdrPrevious,4);gl.uniform2f(this.location.hdrSize,gl.drawingBufferWidth,gl.drawingBufferHeight);
-    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,this.whiteTexture);gl.activeTexture(gl.TEXTURE0);
     this.bindBodyLight();
     bindIndirect(gl,this.indirectLocations,this.indirectLight);
     for(const [k,v] of Object.entries(transferValues(this.lightTransfer))){const loc=gl.getUniformLocation(this.program,k);if(typeof v==='number')gl.uniform1f(loc,v);else gl.uniform2fv(loc,v);}
@@ -594,7 +570,6 @@ export class MeshRendererA {
         this.shadowVolumes.markVolumes(objects,matrix,source,k,sample);activeBits|=64<<k;
       }
     }
-    if(this.hdrObserver)gl.disable(gl.BLEND);
     if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();sample.drawPhase='relightDraws';}
     this.relightOptimizationStatus=this.performanceOptimizeRelight?'state-cache':'legacy';
     if(activeBits&&!this.performanceSkipRelight){
@@ -618,11 +593,10 @@ export class MeshRendererA {
     const alpha=objects.filter(o=>o.visible&&o.opacity>.005&&o.opacity<.999&&!o.surface?.glow);
     alpha.sort((a,b)=>distanceSquared(cam.eye,b.position)-distanceSquared(cam.eye,a.position));
     gl.depthMask(false);
-    if(this.hdrObserver)this.compositeMeshes(alpha);else for(const obj of alpha)this.draw(obj);
+    for(const obj of alpha)this.draw(obj);
     if(this.nightEmissionEnabled){
       const glows=surfaces.filter(o=>o.visible&&o.surface?.glow);
-      if(this.hdrObserver)this.compositeMeshes(glows);
-      else if(glows.length){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+      if(glows.length){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
        try{for(const obj of glows)this.draw(obj);}finally{gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);}
       }
     }
