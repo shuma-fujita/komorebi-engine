@@ -34,3 +34,25 @@ export const LIGHT_OCCLUSION_GLSL=`
   return (residual < -1e-7 || (b<0.0 && b*b>dot(d,d)*max(0.0,residual)))?0.0:1.0;
  }
 `;
+
+export function lightOcclusionValues(shape){
+ const s=lightOcclusionState(shape),r=shape?.radii[0]??1;
+ return {uLightOcclusionEnabled:s?1:0,uLightOcclusionScale:1/r,uLightOcclusionResidual:s?.residual??0,
+ uLightOcclusionOrigin:s?.origin??[0,0,0],uLightOcclusionX:s?s.axes[0].map(v=>v*r):[1,0,0],uLightOcclusionY:s?s.axes[1].map(v=>v*r):[0,1,0],uLightOcclusionZ:s?s.axes[2].map(v=>v*r):[0,0,1]};
+}
+export function lightOcclusionUniforms(T,shape){
+ return Object.fromEntries(Object.entries(lightOcclusionValues(shape)).map(([k,v])=>[k,{value:typeof v==='number'?v:new T.Vector3(...v)}]));
+}
+export function updateLightOcclusionUniforms(uniforms,shape){
+ for(const [k,v] of Object.entries(lightOcclusionValues(shape))){
+  if(typeof v==='number')uniforms[k].value=v;else uniforms[k].value.set(...v);
+ }
+}
+// Lambert direct-light hook: preserve native ambient, material and stencil relight.
+export function patchLambertLightOcclusion(shader,chunk,uniforms){
+ const pattern=/float\s+dotNL\s*=\s*saturate\s*\(\s*dot\(\s*geometryNormal\s*,\s*directLight\.direction\s*\)\s*\)\s*;/;
+ if(!pattern.test(chunk)||!shader.fragmentShader.includes('#include <lights_lambert_pars_fragment>')||!shader.vertexShader.includes('#include <project_vertex>'))throw Error('Unsupported Lambert shader contract');
+ Object.assign(shader.uniforms,uniforms);
+ shader.vertexShader='varying highp vec3 vLightWorldPosition;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvLightWorldPosition=(modelMatrix*vec4(transformed,1.0)).xyz;');
+ shader.fragmentShader='varying highp vec3 vLightWorldPosition;\n'+LIGHT_OCCLUSION_GLSL+'\n'+shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',chunk.replace(pattern,m=>m+'\ndotNL *= bodyLightVisibility(vLightWorldPosition, directLight.direction * mat3(viewMatrix));'));
+}

@@ -1,3 +1,4 @@
+import {lightOcclusionUniforms,updateLightOcclusionUniforms,patchLambertLightOcclusion} from './LightOcclusion.js';
 import {skyOcclusionState} from './SkyOcclusion.js';
 import {cameraBasis} from "./RenderPose.js";
 /**
@@ -97,6 +98,7 @@ export class MeshRendererB {
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
+  setLightOccluder(shape){this.lightOccluder=shape;if(this.bodyLightUniforms)updateLightOcclusionUniforms(this.bodyLightUniforms,shape);}
   setSkyOccluder(shape){this.skyOccluder=shape;}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   createSurface(positions,uvs){return createSurface(positions,uvs);}
@@ -343,6 +345,8 @@ export class MeshRendererB {
     // One display grade for every world material, after lighting and before fog.
     // No additional light, geometry, texture or render pass.
     material.onBeforeCompile=shader=>{
+      this.bodyLightUniforms??=lightOcclusionUniforms(this.THREE,this.lightOccluder);
+      patchLambertLightOcclusion(shader,this.THREE.ShaderChunk.lights_lambert_pars_fragment,this.bodyLightUniforms);
       if(background){
         shader.uniforms.uInlayBackground={value:background};
         shader.fragmentShader="uniform vec3 uInlayBackground;\n"+shader.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.rgb=mix(uInlayBackground,diffuseColor.rgb,diffuseColor.a);\n diffuseColor.a=1.0;\n#endif");
@@ -371,7 +375,7 @@ export class MeshRendererB {
         #include <tonemapping_fragment>
       `);
     };
-    material.customProgramCacheKey=()=>background?(emission?"world-grade-v1-emission":"world-grade-v1-inlay"):"world-grade-v1-vertex";
+    material.customProgramCacheKey=()=>background?(emission?"world-grade-v2-emission":"world-grade-v2-inlay"):"world-grade-v2-vertex";
     const mesh=new this.THREE.Mesh(this.geometryFor(item.geometry),material);
     mesh.frustumCulled=false; // Mesh bounds can be offset after a dynamic pose update.
     this.scene.add(mesh);
@@ -400,7 +404,7 @@ export class MeshRendererB {
       if(sample){sample.normalMs=performance.now()-mark;mark=performance.now();}
       const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
       r.resetState();
-      for(let k=0;k<2;k++)if(!this.performanceDisableShadows&&sources[k]?.intensity&&sources[k].direction?.[1]>0){
+      for(let k=0;k<2;k++)if(!this.performanceDisableShadows&&sources[k]?.intensity&&(this.lightOccluder||sources[k].direction?.[1]>0)){
         this.shadowVolumes.markVolumes(objects,matrix,sources[k],k,sample);bits|=64<<k;
       }
       r.resetState();

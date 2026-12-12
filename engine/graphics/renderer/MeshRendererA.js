@@ -1,3 +1,4 @@
+import {LIGHT_OCCLUSION_GLSL,lightOcclusionValues} from './LightOcclusion.js';
 import {skyOcclusionState} from './SkyOcclusion.js';
 import {MeshDrawState} from "./MeshDrawState.js";
 import {itemRotation,cameraBasis} from "./RenderPose.js";
@@ -103,6 +104,7 @@ export class MeshRendererA {
     for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
+  setLightOccluder(shape){this.lightOcclusion=lightOcclusionValues(shape);}
   setSkyOccluder(shape){this.skyOccluder=shape;}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   get lightingGLSL() { return LIGHTING_GLSL; }
@@ -114,6 +116,7 @@ export class MeshRendererA {
   releaseSurfaceTexture(t){this.gl?.deleteTexture(t);}
   lightingLocations(program) { return lightingLocations(this.gl,program); }
   bindLighting(locations) { bindLighting(this.gl,locations,this.lighting); }
+  bindBodyLight(){const gl=this.gl;for(const [k,v] of Object.entries(this.lightOcclusion??lightOcclusionValues(null))){const loc=gl.getUniformLocation(this.program,k);if(typeof v==='number')gl.uniform1f(loc,v);else gl.uniform3fv(loc,v);}}
 
   initialize({ canvas } = {}) {
     if (!canvas?.getContext) throw new TypeError("Renderer A needs a canvas");
@@ -126,6 +129,7 @@ export class MeshRendererA {
       attribute vec2 aUV;
       varying vec2 vUV;
       varying vec3 vNormal;
+      varying highp vec3 vLightWorldPosition;
       uniform mat4 uViewProjection;
       uniform mat4 uView;
       uniform vec3 uOffset;
@@ -135,6 +139,7 @@ export class MeshRendererA {
       varying float vFogDepth;
       void main() {
         vec3 world=uRotation*aPosition+uOffset;
+        vLightWorldPosition=world;
         gl_Position=uViewProjection*vec4(world,1.);
         vec3 normal=uRotation*aNormal;
         vColor=aColor;
@@ -146,9 +151,11 @@ export class MeshRendererA {
     const fs=`
       precision highp float;
       ${this.lightingGLSL}
+      ${LIGHT_OCCLUSION_GLSL}
       uniform vec2 uShadowEnabled;
       varying vec2 vUV;
       varying vec3 vNormal;
+      varying highp vec3 vLightWorldPosition;
       uniform sampler2D uImage;
       uniform bool uUseImage;
       uniform sampler2D uEmissionMask;
@@ -179,8 +186,8 @@ export class MeshRendererA {
         }
         vec3 base=vColor;
         if(uUseImage){vec4 texel=texture2D(uImage,vUV);base=mix(base,texel.rgb,texel.a);}
-        float sun=1.0-uShadowEnabled.x;
-        float moon=1.0-uShadowEnabled.y;
+        float sun=(1.0-uShadowEnabled.x)*bodyLightVisibility(vLightWorldPosition,uLightDirection);
+        float moon=(1.0-uShadowEnabled.y)*bodyLightVisibility(vLightWorldPosition,uReflectedDirection);
         vec3 lit=base*illumination(vNormal*(gl_FrontFacing?1.0:-1.0),vec2(sun,moon));
         if(uEmissionStrength>0.0){
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
@@ -459,6 +466,7 @@ export class MeshRendererA {
     gl.uniformMatrix4fv(this.location.matrix,false,matrix);
     gl.uniformMatrix4fv(this.location.view,false,view);
     this.bindLighting(this.location);
+    this.bindBodyLight();
     gl.uniform2f(this.location.shadowEnabled,0,0);
     gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.location.image,0);gl.uniform1i(this.location.emissionMask,1);
     const fog=this.renderSettings?.fog;
@@ -482,7 +490,7 @@ export class MeshRendererA {
     let activeBits=0;
     for(let k=0;k<2;k++){
       const source=sources[k];
-      if(!this.performanceDisableShadows&&source?.intensity&&source.direction?.[1]>0){
+      if(!this.performanceDisableShadows&&source?.intensity&&(this.lightOcclusion?.uLightOcclusionEnabled||source.direction?.[1]>0)){
         this.shadowVolumes.markVolumes(objects,matrix,source,k,sample);activeBits|=64<<k;
       }
     }
