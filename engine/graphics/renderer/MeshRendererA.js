@@ -1,3 +1,4 @@
+import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment,createMeshHdrA} from "./MeshHdrA.js";
 import {prepareDiscRadiance,discLocations,bindDisc} from './DiscRadiance.js';
 import {bindSkyTransfer} from './LightTransfer.js';
 import {bindPhysicalSky} from './PhysicalSky.js';
@@ -53,6 +54,21 @@ export class MeshRendererA {
     this.frontCull=null; // Shadow pass owns GL culling state.
     this.relightOptimizationStatus="legacy";
     this.drawState=null;
+    this.hdrObserver=null;this.hdrRuntime=null;this.hdrStatus=null;
+  }
+
+  setHdrObserver(input){
+    const next=prepareHdrObserver(input);
+    if(!next){this.hdrRuntime?.dispose();this.hdrRuntime=null;this.hdrStatus=null;}
+    else this.hdrRuntime?.update(next);
+    this.hdrObserver=next;
+  }
+  getHdrObserverStatus(){return this.hdrStatus;}
+  validateHdrFrame(){
+    if(!this.atmosphereEnabled||!this.physicalSky||!this.discRadiance||!this.indirectLight||!this.lightTransfer)throw Error("HDR A requires complete physical lighting");
+    if(this.physicalSky.exposure!==this.hdrObserver.inputExposure)throw Error("HDR A input exposure mismatch");
+    if(this.lighting.ambient.intensity!==0)throw Error("HDR A requires zero legacy ambient");
+    if(!this.lighting.directional.linearRgb||this.lighting.reflected&&!this.lighting.reflected.linearRgb)throw Error("HDR A requires linear physical lights");
   }
 
   setLighting(input) { this.lighting=createLighting(input); this.nightEmissionEnabled=sunDiscBelowHorizon(this.lighting.directional.direction); }
@@ -84,32 +100,37 @@ export class MeshRendererA {
       this.releaseDistantPoints();
       if(stars&&stars.length){
         const packed=packDistantPoints(stars);
-        const program=makeProgram(gl,'attribute vec3 position;\n'+POINT_VERTEX,POINT_FRAGMENT);
+        const vertex='attribute vec3 position;\n'+POINT_VERTEX;
+        const program=makeProgram(gl,vertex,POINT_FRAGMENT);
         const attrs=[['position',packed.positions,3],['aSourceColor',packed.colors,3],['aFlux',packed.flux,1]].map(([name,data,size])=>{
           const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
           return {buffer,size,location:gl.getAttribLocation(program,name)};
         });
-        this.distantPoints={program,attrs,count:packed.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)]))};
+        this.distantPoints={program,attrs,count:packed.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,gl.getUniformLocation(program,k)])),vertex,hdr:null};
       }
       this.pointField=stars;
     }
     this.pointBasis=basis;
   }
   releaseDistantPoints(){
-    const p=this.distantPoints;if(p){for(const a of p.attrs)this.gl.deleteBuffer(a.buffer);this.gl.deleteProgram(p.program);}
+    const p=this.distantPoints;if(p){for(const a of p.attrs)this.gl.deleteBuffer(a.buffer);this.gl.deleteProgram(p.program);if(p.hdr)this.gl.deleteProgram(p.hdr.program);}
     this.distantPoints=null;this.pointField=null;
   }
   drawDistantPoints(){
-    const p=this.distantPoints,state=this.atmosphereState;if(!p||!state||!this.pointBasis)return;
+    const points=this.distantPoints,state=this.atmosphereState;if(!points||!state||!this.pointBasis)return;
+    let p=points;
+    if(this.hdrObserver){if(!points.hdr){const program=makeProgram(this.gl,points.vertex,hdrPointFragment(POINT_FRAGMENT));points.hdr={program,attrs:points.attrs.map((a,i)=>({...a,location:this.gl.getAttribLocation(program,["position","aSourceColor","aFlux"][i])})),count:points.count,uniforms:Object.fromEntries(pointUniformNames.map(k=>[k,this.gl.getUniformLocation(program,k)]))};}p=points.hdr;}
     const gl=this.gl,scale=gl.drawingBufferHeight/Math.max(1,this.canvas.clientHeight||gl.drawingBufferHeight);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);
     bindPhysicalSky(gl,p.uniforms,state);
      bindSkyTransfer(gl,p.uniforms,state);
      for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
-    for(const a of p.attrs){gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
+    if(this.hdrObserver)gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+    for(const a of p.attrs){if(a.location<0)continue;gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
     gl.drawArrays(gl.POINTS,0,p.count);
     if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=p.count;}
-    for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
+    for(const a of p.attrs)if(a.location>=0)gl.disableVertexAttribArray(a.location);
+    if(this.hdrObserver)gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
   setDiscRadiance(input){this.discRadiance=prepareDiscRadiance(input);}
@@ -194,6 +215,7 @@ export class MeshRendererA {
       varying float vHaze;
       varying float vFogDepth;
       uniform float uOpacity;
+      uniform bool uHdrObserver;
       uniform float uSharedFogMode;
       uniform float uFogStart;
       uniform float uFogEnd;
@@ -206,18 +228,21 @@ export class MeshRendererA {
           if(uSharedFogMode<0.5)fade=1.0-vHaze;
           else if(uSharedFogMode<1.5)fade=1.0-clamp((vFogDepth-uFogStart)/max(.0001,uFogEnd-uFogStart),0.0,1.0);
           else if(uSharedFogMode<2.5)fade=exp(-pow(uFogDensity*vFogDepth,2.0));
-          gl_FragColor=vec4(glow.rgb,glow.a*fade);return;
+          gl_FragColor=vec4(uHdrObserver?emissionSrgbToLinear(glow.rgb):glow.rgb,glow.a*(uHdrObserver?1.0:fade));return;
         }
         vec3 base=vColor;
         if(uUseImage){vec4 texel=texture2D(uImage,vUV);base=mix(base,texel.rgb,texel.a);}
         float sun=(1.0-uShadowEnabled.x)*bodyLightVisibility(vLightWorldPosition,uLightDirection);
         float moon=(1.0-uShadowEnabled.y)*bodyLightVisibility(vLightWorldPosition,uReflectedDirection);
         vec3 n=normalize(vNormal*(gl_FrontFacing?1.0:-1.0));
-        vec3 lit=base*(uAmbientLight+indirectDiffuse(n)+uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection));
+        vec3 direct=uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection);
+        if(uHdrObserver)base=emissionSrgbToLinear(base);
+        vec3 lit=base*(uAmbientLight+indirectDiffuse(n)+direct*(uHdrObserver?0.3183098861837907:1.0));
         if(uEmissionStrength>0.0){
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
-          if(coverage>0.0)lit=emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
+          if(coverage>0.0)lit=uHdrObserver?addSurfaceEmission(lit,base,uEmissionTint,uEmissionStrength,coverage):emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
         }
+        if(uHdrObserver){gl_FragColor=vec4(max(lit,vec3(0.0)),uOpacity);return;}
         vec3 color;
         if(uSharedFogMode<0.5) color=mix(lit,vec3(.76,.84,.73),vHaze);
         else {
@@ -254,6 +279,7 @@ export class MeshRendererA {
       fogColor:gl.getUniformLocation(p,"uFogColor"),
       offset:gl.getUniformLocation(p,"uOffset"),
       rotation:gl.getUniformLocation(p,"uRotation"),
+      hdrObserver:gl.getUniformLocation(p,"uHdrObserver"),
       opacity:gl.getUniformLocation(p,"uOpacity")
     };
     gl.enable(gl.BLEND);
@@ -268,6 +294,15 @@ export class MeshRendererA {
     return this;
   }
 
+  hdrBackground(kind,fragment){
+    const old=this[kind];if(!this.hdrObserver)return old;
+    if(!old.hdr){
+      const gl=this.gl,vs=kind==="sky"?`attribute vec2 aCorner;void main(){gl_Position=vec4(aCorner,1.0,1.0);}`:`attribute vec2 aCorner;uniform vec2 uCenter,uSize;varying vec2 vCorner;void main(){vCorner=aCorner;gl_Position=vec4(uCenter+aCorner*uSize,0.0,1.0);}`;
+      const program=makeProgram(gl,vs,kind==="sky"?hdrSkyFragment(fragment):hdrDiscFragment(fragment));
+      const names={center:"uCenter",size:"uSize",horizon:"uHorizon",visible:"uVisible",haloGain:"uHaloGain",halo:"uHalo",sky:"uSky",sun:"uSun"};
+      old.hdr={program,buffer:old.buffer,corner:gl.getAttribLocation(program,"aCorner"),atmosphere:atmosphereLocations(gl,program),disc:discLocations(gl,program),distant:distantLocations(gl,program),...Object.fromEntries(Object.entries(names).map(([k,v])=>[k,gl.getUniformLocation(program,v)]))};
+    }return old.hdr;
+  }
   initializeSun(){
     const gl=this.gl;
     const program=makeProgram(gl,`
@@ -287,7 +322,7 @@ export class MeshRendererA {
   drawSun(camera,aspect){
     const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,SUN_HALO,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     if(!p||!this.sun)return;
-    const gl=this.gl,s=this.sun;
+    const gl=this.gl,s=this.hdrBackground("sun",SUN_FRAGMENT);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);
     bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
@@ -318,7 +353,7 @@ export class MeshRendererA {
   drawMoon(camera,aspect){
     const p=projectMoon(camera,aspect,this.moonState,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     if(!p||!this.moon||!this.sun)return;
-    const gl=this.gl,m=this.moon;
+    const gl=this.gl,m=this.hdrBackground("moon",MOON_FRAGMENT);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(m.program);
     bindAtmosphere(gl,m.atmosphere,this.atmosphereState);
@@ -341,7 +376,7 @@ export class MeshRendererA {
     this.sky={program,corner:gl.getAttribLocation(program,"aCorner"),atmosphere:atmosphereLocations(gl,program),distant:distantLocations(gl,program)};
   }
   drawSky(camera,aspect){
-    const gl=this.gl,s=this.sky,basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
+    const gl=this.gl,s=this.hdrBackground("sky",SKY_FRAGMENT),basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
     this.atmosphereState=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,fallbackTexture:this.whiteTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
@@ -476,6 +511,15 @@ export class MeshRendererA {
       throw new TypeError("Renderer A expects a MeshRenderSnapshot");
     }
     const gl=this.gl,aspect=this.resize(),cam=snapshot.camera;
+    if(!this.hdrObserver)return this.renderScene(snapshot,surfaces,aspect,cam);
+    this.validateHdrFrame();
+    if(!this.hdrRuntime)this.hdrRuntime=createMeshHdrA(gl,this.hdrObserver);
+    const clear=gl.getParameter(gl.COLOR_CLEAR_VALUE),previous=gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    try{this.hdrRuntime.begin(gl.drawingBufferWidth,gl.drawingBufferHeight);gl.clearColor(0,0,0,1);this.renderScene(snapshot,surfaces,aspect,cam);this.hdrStatus=this.hdrRuntime.finish(performance.now());}
+    finally{gl.bindFramebuffer(gl.FRAMEBUFFER,previous);gl.clearColor(...clear);}
+  }
+  renderScene(snapshot,surfaces,aspect,cam){
+    const gl=this.gl;
     const view=look(cam.eye,cam.target,cam.up);
     const matrix=multiply(
       infinitePerspective(cam.fovDegrees*Math.PI/180,aspect,cam.near),view
@@ -487,13 +531,14 @@ export class MeshRendererA {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
     this.drawSky(cam,aspect);
     this.drawDistantPoints();
-    this.drawSkyGuide(cam);
+    if(!this.hdrObserver)this.drawSkyGuide(cam);
     this.drawSun(cam,aspect);
     this.drawMoon(cam,aspect);
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.location.matrix,false,matrix);
     gl.uniformMatrix4fv(this.location.view,false,view);
     this.bindLighting(this.location);
+    gl.uniform1i(this.location.hdrObserver,this.hdrObserver?1:0);
     this.bindBodyLight();
     bindIndirect(gl,this.indirectLocations,this.indirectLight);
     for(const [k,v] of Object.entries(transferValues(this.lightTransfer))){const loc=gl.getUniformLocation(this.program,k);if(typeof v==='number')gl.uniform1f(loc,v);else gl.uniform2fv(loc,v);}
@@ -582,6 +627,8 @@ export class MeshRendererA {
     }
     this.buffers.clear();
     this.shadowVolumes?.dispose();this.shadowVolumes=null;
+    this.hdrRuntime?.dispose();this.hdrRuntime=null;this.hdrStatus=null;
+    for(const b of [this.sun,this.moon,this.sky])if(b?.hdr)this.gl.deleteProgram(b.hdr.program);
     if(this.sun){this.gl.deleteBuffer(this.sun.buffer);this.gl.deleteProgram(this.sun.program);this.sun=null;}
     if(this.moon){this.gl.deleteProgram(this.moon.program);this.moon=null;}
     if(this.sky){this.gl.deleteProgram(this.sky.program);this.sky=null;}

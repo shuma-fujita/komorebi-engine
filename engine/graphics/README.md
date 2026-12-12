@@ -38,3 +38,5 @@
 - `HdrFrame.js`: 独立HDR基盤。線形放射輝度の数値格納倍率（観測者露出とは別）、RGBA32F+depth/stencilのWebGL1描画先、規則格子測光のCPU参照・GLSL、観測者状態管理と共通表示関数。既定64MiBの名目割当上限。float描画先非対応は明示エラー。格子測光は細い光源を取り逃す可能性あり。実際の測光パス・readback・A/B描画接続・MSAA・実機能力検証は未実装。既存Rendererは変更なし。
 
 - `HdrPass.js`: WebGL1のHDR測光・最終表示パスを独立実装。32×18のfloat測光ターゲットからreadPixelsし、既定0.25秒間隔で測光、毎表示フレーム順応更新。入力格納倍率を除いて物理RGBを復元。GL状態復元、フィードバック拒否、明示dispose、VAO非対応時の制限を含む。実GPUのfloat readback・GLSL・状態復元は未検証。RGBA32Fへのブレンド、MSAA、Three.js状態キャッシュ、A/B本体描画の接続は別工程。測光は同期readPixelsであり停止時間は未計測。
+
+- mesh A 任意API `setHdrObserver({inputExposure,white,interval})` / null。既定無効。完全な物理照明入力・ゼロambient・共通入力露出を要求。既存露出を数値格納倍率として保持し、最終表示で一度だけ除去。HDR時のみ直接Lambert 1/pi、sRGB材質の線形化、物理空・円盤の旧表示変換除去、点星を背景へ加算（従来の相対光量・点サイズの近似を保持）、GPU測光と最終表示。旧fog・sky guide・旧星テクスチャはHDR時対象外、発光強度は旧近似。RGBA32F+depth/stencil、EXT_float_blendを要求、MSAAなし、能力不足は明示エラー。World入力整合、B、Play接続、GLSL/実機未検証。WebGL1のpacked depth/stencilはコア機能なので非標準拡張名の要求を除去。

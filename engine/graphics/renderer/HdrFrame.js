@@ -36,7 +36,7 @@ export function createRawHdrTarget(gl,{width,height,scale=1,maxBytes=64*1024*102
  const spec=createHdrStorageSpec(width,height,scale);
  if(!Number.isFinite(maxBytes)||maxBytes<=0||spec.nominalBytes>maxBytes)throw Error('HDR allocation exceeds budget');
  if(width>gl.getParameter(gl.MAX_TEXTURE_SIZE)||height>gl.getParameter(gl.MAX_TEXTURE_SIZE)||width>gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||height>gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))throw Error('HDR dimensions exceed GPU limit');
- if(!gl.getExtension('OES_texture_float')||!gl.getExtension('WEBGL_color_buffer_float')||!gl.getExtension('OES_packed_depth_stencil'))throw Error('HDR float color or packed depth/stencil unavailable');
+ if(!gl.getExtension('OES_texture_float')||!gl.getExtension('WEBGL_color_buffer_float'))throw Error('HDR float color or packed depth/stencil unavailable');
  const previous={framebuffer:gl.getParameter(gl.FRAMEBUFFER_BINDING),texture:gl.getParameter(gl.TEXTURE_BINDING_2D),renderbuffer:gl.getParameter(gl.RENDERBUFFER_BINDING)};
  let framebuffer=null,texture=null,depthStencil=null,disposed=false;
  const dispose=()=>{if(disposed)return;disposed=true;if(framebuffer)gl.deleteFramebuffer(framebuffer);if(texture)gl.deleteTexture(texture);if(depthStencil)gl.deleteRenderbuffer(depthStencil);};
