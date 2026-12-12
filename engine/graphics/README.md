@@ -51,3 +51,6 @@
 
 
 - Renderer A HDR接続初版: raw RGBA32F pairと共通copy/合成passに変更、EXT_float_blend要求撤去。空・円盤・不透明mesh・影再照明は直接書込、恒星は画面範囲で集約（深度不確実は単独）、透明/発光meshは自己重複を失わないよう三角形単位の個別合成。後者は高負荷の正確性優先の暫定経路。点範囲のGPU一致・float readback・GLSL・GL状態・実GPU未確認。旧描画既定、B/World/Play固定参照未変更。影pass後blend再無効化。64MiB公称上限維持。Devkit依存なし。
+
+
+- Renderer B HDR接続初版: Three.js native FloatType二面に共有DepthStencilFormat depth textureを接続（WebGL1はWEBGL_depth_textureも必要）。色のみコピー、共通groupHdrDraws、恒星の画面範囲集約、透明/発光の三角形単位合成。固定float blend不要。既存影再照明は維持。64MiB公称上限、共有depth textureの実GPU互換性・Three.js状態管理・GLSL・float readback・性能は未検証。透明描画は高負荷の暫定経路。B native resource管理のためA raw pairとは別実装。World/Play固定参照未変更、Devkit依存なし。

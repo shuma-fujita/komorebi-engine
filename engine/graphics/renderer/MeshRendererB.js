@@ -1,3 +1,5 @@
+import {HDR_COMPOSITE_GLSL} from './HdrComposite.js';
+import {distantHdrBounds} from './HdrPointBounds.js';
 import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment} from './MeshHdrCommon.js';
 import {createMeshHdrB} from './MeshHdrB.js';
 import {prepareDiscRadiance,discUniforms,syncDisc} from './DiscRadiance.js';
@@ -72,7 +74,7 @@ export class MeshRendererB {
   applyHdrBackground(){
     const hdr=Boolean(this.hdrObserver),T=this.THREE;
     for(const [mesh,source,transform] of [[this.sky,SKY_FRAGMENT,hdrSkyFragment],[this.sun,SUN_FRAGMENT,hdrDiscFragment],[this.moon,MOON_FRAGMENT,hdrDiscFragment],[this.distantPoints,POINT_FRAGMENT,hdrPointFragment]])if(mesh){mesh.material.fragmentShader=hdr?transform(source):source;mesh.material.needsUpdate=true;}
-    if(this.distantPoints){const m=this.distantPoints.material;m.blending=hdr?T.AdditiveBlending:T.NormalBlending;m.transparent=false;}
+    if(this.distantPoints){const m=this.distantPoints.material;m.blending=hdr?T.NoBlending:T.NormalBlending;m.transparent=false;if(hdr){m.uniforms.uHdrPrevious={value:null};m.fragmentShader=m.fragmentShader.replace('void main(){','uniform sampler2D uHdrPrevious;\n'+HDR_COMPOSITE_GLSL+'\nvoid main(){').replace('gl_FragColor=vec4(vSourceColor*transmission*vStrength,profile);','gl_FragColor=vec4(hdrComposite(texture2D(uHdrPrevious,gl_FragCoord.xy/uSkyViewport).rgb,vSourceColor*transmission*vStrength,profile,true),1.0);');}}
   }
 
   setLighting(input) {
@@ -265,7 +267,7 @@ export class MeshRendererB {
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
     const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
-    this.sky.visible=Boolean(state);this.syncDistantPoints(state);
+    this.hdrSkyState=state;this.sky.visible=Boolean(state);this.syncDistantPoints(state);
     if(this.sun)syncDisc(this.sun.material.uniforms,state,this.discRadiance?.sun);
     if(this.moon)syncDisc(this.moon.material.uniforms,state,this.discRadiance?.moon);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
@@ -361,7 +363,7 @@ export class MeshRendererB {
   makeGlowMesh(item){
     const T=this.THREE,g=item.surface.glow;
     const material=new T.ShaderMaterial({
-      uniforms:{uImage:{value:item.surface.texture},uGlowTint:{value:new T.Vector3(...g.tint)},uGlowStrength:{value:g.strength},...T.UniformsUtils.clone(T.UniformsLib.fog)},
+      uniforms:{uHdrPrevious:{value:null},uHdrSize:{value:new T.Vector2()},uImage:{value:item.surface.texture},uGlowTint:{value:new T.Vector3(...g.tint)},uGlowStrength:{value:g.strength},...T.UniformsUtils.clone(T.UniformsLib.fog)},
       vertexShader:`varying vec2 vGlowUv;
         #include <fog_pars_vertex>
         void main(){vGlowUv=uv;vec4 mvPosition=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mvPosition;
@@ -370,7 +372,7 @@ export class MeshRendererB {
       fragmentShader:`uniform sampler2D uImage;uniform vec3 uGlowTint;uniform float uGlowStrength;varying vec2 vGlowUv;
         #include <fog_pars_fragment>
         ${GLOW_GLSL}
-        ${this.hdrObserver?EMISSION_GLSL:''}
+        ${this.hdrObserver?EMISSION_GLSL+'\n'+HDR_COMPOSITE_GLSL+'\nuniform sampler2D uHdrPrevious;uniform vec2 uHdrSize;':''}
         void main(){vec4 glow=surfaceGlow(texture2D(uImage,vGlowUv),uGlowTint,uGlowStrength);
         #ifdef USE_FOG
           #ifdef FOG_EXP2
@@ -379,8 +381,8 @@ export class MeshRendererB {
             glow.a*=1.0-clamp((vFogDepth-fogNear)/max(.0001,fogFar-fogNear),0.0,1.0);
           #endif
         #endif
-        gl_FragColor=${this.hdrObserver?'vec4(emissionSrgbToLinear(glow.rgb),glow.a)':'glow'};}`,
-      side:T.FrontSide,transparent:true,depthWrite:false,depthTest:true,blending:T.AdditiveBlending,toneMapped:false,fog:true
+        gl_FragColor=${this.hdrObserver?'vec4(hdrComposite(texture2D(uHdrPrevious,gl_FragCoord.xy/uHdrSize).rgb,emissionSrgbToLinear(glow.rgb),glow.a,true),1.0)':'glow'};}`,
+      side:T.FrontSide,transparent:true,depthWrite:false,depthTest:true,blending:this.hdrObserver?T.NoBlending:T.AdditiveBlending,toneMapped:false,fog:true
     });
     const mesh=new T.Mesh(this.geometryFor(item.geometry),material);mesh.frustumCulled=false;mesh.renderOrder=10000;
     mesh.userData.localGlow=true;this.scene.add(mesh);return mesh;
@@ -392,6 +394,7 @@ export class MeshRendererB {
       vertexColors:!item.surface,side:item.geometry.side==='front'?this.THREE.FrontSide:this.THREE.DoubleSide,transparent:false,
       depthWrite:true
     });
+    if(this.hdrObserver){material.blending=this.THREE.NoBlending;material.userData.hdrComposite={uHdrPrevious:{value:null},uHdrSize:{value:new this.THREE.Vector2()},uHdrComposite:{value:false}};material.forceSinglePass=true;}
     const background=item.surface?new this.THREE.Color(item.surface.color):null;
     if(background)material.userData.inlayBackground=background;
     const emission=item.surface?.emission;
@@ -417,7 +420,7 @@ export class MeshRendererB {
           #endif
           #include <opaque_fragment>`);
       }
-      if(this.hdrObserver){shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>','').replace('#include <colorspace_fragment>','').replace('#include <fog_fragment>','');return;}
+      if(this.hdrObserver){Object.assign(shader.uniforms,material.userData.hdrComposite);shader.fragmentShader='uniform sampler2D uHdrPrevious;uniform vec2 uHdrSize;uniform bool uHdrComposite;\n'+HDR_COMPOSITE_GLSL+'\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>','if(uHdrComposite)gl_FragColor=vec4(hdrComposite(texture2D(uHdrPrevious,gl_FragCoord.xy/uHdrSize).rgb,gl_FragColor.rgb,gl_FragColor.a,false),1.0);else gl_FragColor.a=1.0;').replace('#include <colorspace_fragment>','').replace('#include <fog_fragment>','');return;}
       shader.fragmentShader=shader.fragmentShader.replace("#include <tonemapping_fragment>",`
         // Work in linear RGB; preserve black, keep bright highlights,
         // and gently deepen midtones without clipping saturated signs.
@@ -438,6 +441,40 @@ export class MeshRendererB {
     return mesh;
   }
 
+  compositeHdrStars(){
+    const p=this.distantPoints,state=this.hdrSkyState,r=this.renderer;if(!p||!state||!this.pointBasis)return;
+    const g=p.geometry,pos=g.attributes.position.array,draws=[],range={...g.drawRange};
+    for(let i=0;i<pos.length/3;i++){
+      const bounds=distantHdrBounds(pos.subarray(i*3,i*3+3),this.pointBasis,state,...state.viewport);
+      if(bounds!==false)draws.push({bounds,index:i});
+    }
+    const u=p.material.uniforms;p.visible=true;
+    try{this.hdrRuntime.composite(draws,(group,texture)=>{
+      u.uHdrPrevious.value=texture;
+      // Groups are ordered and contiguous except provably behind-camera points.
+      g.setDrawRange(group[0].index,group.at(-1).index-group[0].index+1);
+      r.render(this.scene,this.camera);
+    });}finally{g.setDrawRange(range.start,range.count);p.visible=false;u.uHdrPrevious.value=null;}
+  }
+  compositeHdrMeshes(meshes){
+    const r=this.renderer,T=this.THREE,gl=r.getContext();
+    const ordered=meshes.slice().sort((a,b)=>a.renderOrder-b.renderOrder||b.position.distanceToSquared(this.camera.position)-a.position.distanceToSquared(this.camera.position)||a.id-b.id);
+    // Preserve the old Three.js two-sided transparent order: back then front.
+    // Each triangle is isolated until safe projected mesh bounds are available.
+    for(const mesh of ordered){
+      const g=mesh.geometry,m=mesh.material,range={...g.drawRange},side=m.side;
+      const u=mesh.userData.localGlow?m.uniforms:m.userData.hdrComposite;
+      const sides=side===T.DoubleSide?[T.BackSide,T.FrontSide]:[side];
+      try{mesh.visible=true;u.uHdrSize.value.set(gl.drawingBufferWidth,gl.drawingBufferHeight);if(u.uHdrComposite)u.uHdrComposite.value=true;
+        for(const nextSide of sides){
+          m.side=nextSide;m.needsUpdate=true;const draws=[];
+          for(let first=0;first<g.attributes.position.count;first+=3)draws.push({bounds:null,first});
+          this.hdrRuntime.composite(draws,(group,texture)=>{u.uHdrPrevious.value=texture;g.setDrawRange(group[0].first,3);r.render(this.scene,this.camera);});
+        }
+      }finally{mesh.visible=false;g.setDrawRange(range.start,range.count);m.side=side;m.needsUpdate=true;u.uHdrPrevious.value=null;if(u.uHdrComposite)u.uHdrComposite.value=false;}
+    }
+  }
+
   renderVolumes(objects){
     const T=this.THREE,r=this.renderer,gl=r.getContext(),camera=this.camera;
     const background=[this.sky,this.distantPoints,...(this.skyGuide?.meshes??[]),this.sun,this.moon].filter(Boolean);
@@ -456,6 +493,15 @@ export class MeshRendererB {
     try{
       for(const mesh of transparent)mesh.visible=false;
       r.clear(true,true,true);
+      if(this.hdrObserver){
+        for(const mesh of opaque)mesh.visible=false;
+        for(const mesh of background)mesh.visible=mesh===this.sky&&skyVisibility[background.indexOf(mesh)];
+        r.render(this.scene,camera);count('normalDraws');
+        if(this.sky)this.sky.visible=false;
+        if(this.distantPoints&&skyVisibility[background.indexOf(this.distantPoints)])this.compositeHdrStars();
+        for(const mesh of [this.sun,this.moon])if(mesh)mesh.visible=skyVisibility[background.indexOf(mesh)];
+        for(const mesh of opaque)mesh.visible=true;
+      }
       r.render(this.scene,camera);count('normalDraws');
       if(sample){sample.normalMs=performance.now()-mark;mark=performance.now();}
       const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
@@ -483,7 +529,7 @@ export class MeshRendererB {
       for(const mesh of opaque)mesh.visible=false;
       for(const mesh of transparent)mesh.visible=true;
       for(let k=0;k<2;k++)lights[k].intensity=intensities[k];
-      r.render(this.scene,camera);count('alphaDraws');
+      if(this.hdrObserver){for(const mesh of transparent)mesh.visible=false;this.compositeHdrMeshes(transparent);}else r.render(this.scene,camera);count('alphaDraws');
       if(sample)sample.alphaMs=performance.now()-mark;
     }finally{
       for(const mesh of opaque){mesh.visible=true;const m=mesh.material;m.depthFunc=T.LessEqualDepth;m.depthWrite=true;m.stencilWrite=false;m.stencilWriteMask=255;}
