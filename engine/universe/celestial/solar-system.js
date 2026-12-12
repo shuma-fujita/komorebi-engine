@@ -1,3 +1,4 @@
+import {LUNAR_REFLECTOR} from './lunar-reflection.js';
 import {SOLAR_EMITTER} from './solar-emission.js';
 import {greenwichMeanSiderealAngle} from './sidereal-time.js';
 import {wrapAngle} from './kinematics.js';
@@ -38,5 +39,5 @@ export function solarSystemAt(epochMs){
  // light-time correction. Lunar facing direction is a synchronous approximation.
  return freeze({epochMs,sun:freeze({positionKm:freeze([0,0,0]),emitter:SOLAR_EMITTER}),
  earth:freeze({positionKm:freeze(earth),rotationAngle:greenwichMeanSiderealAngle(epochMs),north:freeze([0,1,0])}),
- moon:freeze({positionKm:freeze(earth.map((v,i)=>v+relative[i])),earthRelativePositionKm:freeze(relative),facingEarth:freeze(relative.map(v=>-v/Math.hypot(...relative)))})});
+ moon:freeze({reflector:LUNAR_REFLECTOR,positionKm:freeze(earth.map((v,i)=>v+relative[i])),earthRelativePositionKm:freeze(relative),facingEarth:freeze(relative.map(v=>-v/Math.hypot(...relative)))})});
 }

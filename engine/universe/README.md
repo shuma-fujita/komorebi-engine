@@ -19,3 +19,5 @@
 `celestial/thermal-emission.js` は任意の等方的な熱放射体の半径（m）、全放射光度（W）、温度（K）と、黒体近似の波長別放射光度密度（W/m）を定義する。光度で規格化し、観測位置・時刻・地平線・表示色を参照しない。`celestial/solar-emission.js` はIAU 2015 B3公称値を用いた太陽の物性定義。`solar-system.js` は太陽の位置と同じレコードにこの発光特性を返す。放射の伝播・物質との相互作用・描画への接続は別工程。
 
 `celestial/earth-atmosphere.js` は Bruneton (2017) https://ebruneton.github.io/precomputed_atmospheric_scattering/ を参考にした晴天・水平一様の地球大気の物性定義。分子・エアロゾル・オゾンの相対密度分布と可視域の散乱・吸収係数をSI単位で持つ。波長440–680nmの簡易モデル（レイリーはλ⁻⁴近似、エアロゾルは灰色近似、オゾンは3点補間）。気象・雲・分光線・屈折は未対応。World/Graphicsへの依存なし。
+
+`celestial/lunar-reflection.js` は月の半径と灰色Lambert拡散反射率の近似物性を定義する。基準幾何アルベド0.12をLambertモデルの半球反射率0.18へ換算する。実際の月面の非Lambert反射は未対応。`solar-system.js` の月レコードに反射物性を付与し、固有発光は付与しない。
