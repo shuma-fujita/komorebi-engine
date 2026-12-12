@@ -1,3 +1,5 @@
+import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment} from './MeshHdrCommon.js';
+import {createMeshHdrB} from './MeshHdrB.js';
 import {prepareDiscRadiance,discUniforms,syncDisc} from './DiscRadiance.js';
 import {physicalSkyUniforms,syncPhysicalSky} from './PhysicalSky.js';
 import {prepareIndirectLight,indirectUniforms,syncIndirect,patchLambertIndirect} from './IndirectLight.js';
@@ -50,6 +52,27 @@ export class MeshRendererB {
     this.geometries = new Map();
     this.meshes = new Map();
     this.lastFrameId = -1;
+    this.hdrObserver=null;this.hdrRuntime=null;this.hdrStatus=null;
+  }
+  setHdrObserver(input){
+    const next=prepareHdrObserver(input),changed=Boolean(next)!==Boolean(this.hdrObserver);
+    if(!next){this.hdrRuntime?.dispose();this.hdrRuntime=null;this.hdrStatus=null;}else this.hdrRuntime?.update(next);
+    this.hdrObserver=next;
+    if(changed&&this.renderer){
+      for(const mesh of this.meshes.values()){this.scene.remove(mesh);mesh.material.dispose();}this.meshes.clear();
+      for(const geo of this.geometries.values())geo.dispose();this.geometries.clear();
+      this.applyHdrBackground();this.applyLighting();
+    }
+  }
+  getHdrObserverStatus(){return this.hdrStatus;}
+  validateHdrFrame(){
+    if(!this.atmosphereEnabled||!this.physicalSky||!this.discRadiance||!this.indirectLight||!this.lightTransfer)throw Error('HDR B requires complete physical lighting');
+    if(this.physicalSky.exposure!==this.hdrObserver.inputExposure||this.lighting.ambient.intensity!==0||!this.lighting.directional.linearRgb||this.lighting.reflected&&!this.lighting.reflected.linearRgb)throw Error('HDR B requires matching exposure and linear physical lights');
+  }
+  applyHdrBackground(){
+    const hdr=Boolean(this.hdrObserver),T=this.THREE;
+    for(const [mesh,source,transform] of [[this.sky,SKY_FRAGMENT,hdrSkyFragment],[this.sun,SUN_FRAGMENT,hdrDiscFragment],[this.moon,MOON_FRAGMENT,hdrDiscFragment],[this.distantPoints,POINT_FRAGMENT,hdrPointFragment]])if(mesh){mesh.material.fragmentShader=hdr?transform(source):source;mesh.material.needsUpdate=true;}
+    if(this.distantPoints){const m=this.distantPoints.material;m.blending=hdr?T.AdditiveBlending:T.NormalBlending;m.transparent=false;}
   }
 
   setLighting(input) {
@@ -93,6 +116,7 @@ export class MeshRendererB {
       this.pointField=stars;
     }
     this.pointBasis=basis;
+    if(this.distantPoints&&this.hdrObserver)this.applyHdrBackground();
   }
   releaseDistantPoints(){
     const p=this.distantPoints;if(p){this.scene?.remove(p);p.geometry.dispose();p.material.dispose();}
@@ -132,7 +156,7 @@ export class MeshRendererB {
   createSceneLights(scene) { return createSceneLights(this.THREE,scene); }
   syncSceneLights(lights) { syncSceneLights(lights,this.lighting); }
   litMaterial(options) { return litMaterial(this.THREE,options); }
-  applyLighting() { this.syncSceneLights(this.sceneLights); }
+  applyLighting() { this.syncSceneLights(this.sceneLights);if(this.hdrObserver&&this.sceneLights){this.sceneLights.directional.intensity=this.lighting.directional.intensity;this.sceneLights.reflected.intensity=this.lighting.reflected?.intensity??0;}else if(this.sceneLights){this.sceneLights.directional.intensity=this.lighting.directional.intensity*Math.PI;this.sceneLights.reflected.intensity=(this.lighting.reflected?.intensity??0)*Math.PI;} }
 
   async initialize({ canvas } = {}) {
     if (!canvas?.getContext) throw new TypeError("Renderer B needs a canvas");
@@ -162,7 +186,7 @@ export class MeshRendererB {
     this.applyLighting();
     this.initializeSun();
     this.initializeMoon();
-    this.initializeSky();
+    this.initializeSky();this.applyHdrBackground();
     this.camera = new THREE.PerspectiveCamera(45,1,.1,150);
     this.resize();
     return this;
@@ -324,7 +348,7 @@ export class MeshRendererB {
     for(let i=0;i<values.length;i++){
       const v=values[i];
       const encoded=v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055;
-      const mixed=v+.15*(encoded-v);
+      const mixed=this.hdrObserver?v:v+.15*(encoded-v);
       values[i]=mixed<=.04045?mixed/12.92:Math.pow((mixed+.055)/1.055,2.4);
     }
     geometry.setAttribute("color",color);
@@ -346,6 +370,7 @@ export class MeshRendererB {
       fragmentShader:`uniform sampler2D uImage;uniform vec3 uGlowTint;uniform float uGlowStrength;varying vec2 vGlowUv;
         #include <fog_pars_fragment>
         ${GLOW_GLSL}
+        ${this.hdrObserver?EMISSION_GLSL:''}
         void main(){vec4 glow=surfaceGlow(texture2D(uImage,vGlowUv),uGlowTint,uGlowStrength);
         #ifdef USE_FOG
           #ifdef FOG_EXP2
@@ -354,7 +379,7 @@ export class MeshRendererB {
             glow.a*=1.0-clamp((vFogDepth-fogNear)/max(.0001,fogFar-fogNear),0.0,1.0);
           #endif
         #endif
-        gl_FragColor=glow;}`,
+        gl_FragColor=${this.hdrObserver?'vec4(emissionSrgbToLinear(glow.rgb),glow.a)':'glow'};}`,
       side:T.FrontSide,transparent:true,depthWrite:false,depthTest:true,blending:T.AdditiveBlending,toneMapped:false,fog:true
     });
     const mesh=new T.Mesh(this.geometryFor(item.geometry),material);mesh.frustumCulled=false;mesh.renderOrder=10000;
@@ -392,6 +417,7 @@ export class MeshRendererB {
           #endif
           #include <opaque_fragment>`);
       }
+      if(this.hdrObserver){shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>','').replace('#include <colorspace_fragment>','').replace('#include <fog_fragment>','');return;}
       shader.fragmentShader=shader.fragmentShader.replace("#include <tonemapping_fragment>",`
         // Work in linear RGB; preserve black, keep bright highlights,
         // and gently deepen midtones without clipping saturated signs.
@@ -405,7 +431,7 @@ export class MeshRendererB {
         #include <tonemapping_fragment>
       `);
     };
-    material.customProgramCacheKey=()=>background?(emission?"world-grade-v2-emission":"world-grade-v2-inlay"):"world-grade-v2-vertex";
+    material.customProgramCacheKey=()=> (this.hdrObserver?"hdr-":"legacy-")+(background?(emission?"world-grade-v2-emission":"world-grade-v2-inlay"):"world-grade-v2-vertex");
     const mesh=new this.THREE.Mesh(this.geometryFor(item.geometry),material);
     mesh.frustumCulled=false; // Mesh bounds can be offset after a dynamic pose update.
     this.scene.add(mesh);
@@ -433,11 +459,11 @@ export class MeshRendererB {
       r.render(this.scene,camera);count('normalDraws');
       if(sample){sample.normalMs=performance.now()-mark;mark=performance.now();}
       const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
-      r.resetState();
+      r.resetState();this.hdrRuntime?.rebind();
       for(let k=0;k<2;k++)if(!this.performanceDisableShadows&&sources[k]?.intensity&&(this.lightOccluder||sources[k].direction?.[1]>0)){
         this.shadowVolumes.markVolumes(objects,matrix,sources[k],k,sample);bits|=64<<k;
       }
-      r.resetState();
+      r.resetState();this.hdrRuntime?.rebind();
       if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();}
       for(const mesh of background)mesh.visible=false;
       if(bits&&!this.performanceSkipRelight){
@@ -488,7 +514,7 @@ export class MeshRendererB {
     this.camera.projectionMatrix.elements[14]=-2*near;
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
     this.updateSky(snapshot.camera);
-    this.updateSkyGuide(snapshot.camera);
+    if(this.hdrObserver){for(const m of this.skyGuide?.meshes??[])m.visible=false;}else{for(const m of this.skyGuide?.meshes??[])m.visible=true;this.updateSkyGuide(snapshot.camera);}
     this.updateSun(snapshot.camera);
     this.updateMoon(snapshot.camera);
     const objects=frameObjects(snapshot,surfaces);
@@ -531,7 +557,13 @@ export class MeshRendererB {
       this.scene.remove(mesh);mesh.material.dispose();this.meshes.delete(id);
     }
     if(sample)sample.meshUpdateMs=performance.now()-started;
-    this.renderVolumes(objects);
+    if(!this.hdrObserver)this.renderVolumes(objects);
+    else{
+      this.validateHdrFrame();const r=this.renderer,gl=r.getContext(),previous=r.getRenderTarget(),fog=this.scene.fog,clear=r.getClearColor(new this.THREE.Color()).clone(),alpha=r.getClearAlpha();
+      if(!this.hdrRuntime)this.hdrRuntime=createMeshHdrB(this.THREE,r,this.hdrObserver);
+      try{this.scene.fog=null;r.setClearColor(0,1);this.hdrRuntime.begin(gl.drawingBufferWidth,gl.drawingBufferHeight);this.renderVolumes(objects);this.hdrStatus=this.hdrRuntime.finish(performance.now());}
+      finally{r.setRenderTarget(previous);r.setClearColor(clear,alpha);this.scene.fog=fog;}
+    }
     this.lastFrameId=snapshot.frameId;
   }
 
@@ -561,6 +593,7 @@ export class MeshRendererB {
     this.releaseDistantPoints();
     this.physicalSkyTexture?.dispose();this.physicalSkyTexture=null;
     this.transferTexture?.dispose();this.transferTexture=null;this.transferUniforms=null;this.indirectUniforms=null;
+    this.hdrRuntime?.dispose();this.hdrRuntime=null;this.hdrStatus=null;
     this.renderer?.dispose();
     if(this.sun){this.scene?.remove(this.sun);this.sun.geometry.dispose();this.sun.material.dispose();this.sun=null;}
     if(this.moon){this.scene?.remove(this.moon);this.moon.geometry.dispose();this.moon.material.dispose();this.moon=null;}

@@ -40,3 +40,5 @@
 - `HdrPass.js`: WebGL1のHDR測光・最終表示パスを独立実装。32×18のfloat測光ターゲットからreadPixelsし、既定0.25秒間隔で測光、毎表示フレーム順応更新。入力格納倍率を除いて物理RGBを復元。GL状態復元、フィードバック拒否、明示dispose、VAO非対応時の制限を含む。実GPUのfloat readback・GLSL・状態復元は未検証。RGBA32Fへのブレンド、MSAA、Three.js状態キャッシュ、A/B本体描画の接続は別工程。測光は同期readPixelsであり停止時間は未計測。
 
 - mesh A 任意API `setHdrObserver({inputExposure,white,interval})` / null。既定無効。完全な物理照明入力・ゼロambient・共通入力露出を要求。既存露出を数値格納倍率として保持し、最終表示で一度だけ除去。HDR時のみ直接Lambert 1/pi、sRGB材質の線形化、物理空・円盤の旧表示変換除去、点星を背景へ加算（従来の相対光量・点サイズの近似を保持）、GPU測光と最終表示。旧fog・sky guide・旧星テクスチャはHDR時対象外、発光強度は旧近似。RGBA32F+depth/stencil、EXT_float_blendを要求、MSAAなし、能力不足は明示エラー。World入力整合、B、Play接続、GLSL/実機未検証。WebGL1のpacked depth/stencilはコア機能なので非標準拡張名の要求を除去。
+
+- mesh B 任意HDR APIをAと共通化。Three.js FloatType render target（depth/stencil、MSAAなし）、native測光と表示ShaderMaterial、物理直接光のLambert補正、従来grade・色変換・fogの除去、HDR背景シェーダー共通化。raw shadow pass後に描画先を再設定。切替時に材質・geometryキャッシュを再構築。旧モード既定。実GPU・Three.js状態復元・ブレンド・A/B材質一致は未検証。World/Play未接続。HDR時の霧・ガイドは暫定対象外。
