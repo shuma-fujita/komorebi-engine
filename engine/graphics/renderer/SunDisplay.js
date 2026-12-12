@@ -1,3 +1,4 @@
+import {DISC_RADIANCE_GLSL} from './DiscRadiance.js';
 import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_GLSL} from './Atmosphere.js';
 // A directional sun is projected at infinity, independent of camera translation.
@@ -56,11 +57,16 @@ export const SUN_FRAGMENT=`
  uniform vec3 uSky;
  ${ATMOSPHERE_GLSL}
  ${HORIZON_GLSL}
+ ${DISC_RADIANCE_GLSL}
  void main(){
   if(uOcclusionEnabled>0.5?celestialOccluded():belowHorizon())discard;
   float r=length(vCorner);
   if(r>1.0)discard;
   float core=1.0-smoothstep(.86/uHalo,${CORE_EDGE}/uHalo,r);
+  if(uPhysicalSkyEnabled>0.5&&uDiscPhysical>0.5){
+   if(core<=0.0)discard;
+   gl_FragColor=vec4(physicalDiscRgb(core,1.0),1.0);return;
+  }
   float inner=1.0-smoothstep(0.65/uHalo,2.0/uHalo,r);
   float outer=1.0-smoothstep(0.0,1.0,r);
   float glow=min(0.95,min(0.72,0.48*inner+0.38*outer)*uHaloGain);

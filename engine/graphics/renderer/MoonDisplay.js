@@ -1,3 +1,4 @@
+import {DISC_RADIANCE_GLSL} from './DiscRadiance.js';
 import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_GLSL} from './Atmosphere.js';
 // Analytic sphere at sky distance: two triangles, no texture or extra scene pass.
@@ -36,12 +37,14 @@ export const MOON_FRAGMENT=`
  varying vec2 vCorner;
  uniform vec3 uHorizon,uSun,uSky;
  ${ATMOSPHERE_GLSL}
+ ${DISC_RADIANCE_GLSL}
  void main(){
   if(uOcclusionEnabled>0.5?celestialOccluded():dot(uHorizon.xy,vCorner)+uHorizon.z<0.0)discard;
   float r2=dot(vCorner,vCorner);
   if(r2>1.0)discard;
   vec3 normal=vec3(vCorner,sqrt(max(0.0,1.0-r2)));
   float reflected=max(0.0,dot(normal,uSun));
+  if(uPhysicalSkyEnabled>0.5&&uDiscPhysical>0.5){gl_FragColor=vec4(physicalDiscRgb(1.0,reflected),1.0);return;}
   // Approximate diffuse reflectance in display space; no self-emission.
   // Unlit portions blend into the existing sky until atmospheric rendering exists.
   float light=sqrt(reflected);

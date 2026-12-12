@@ -1,3 +1,4 @@
+import {prepareDiscRadiance,discUniforms,syncDisc} from './DiscRadiance.js';
 import {physicalSkyUniforms,syncPhysicalSky} from './PhysicalSky.js';
 import {prepareIndirectLight,indirectUniforms,syncIndirect,patchLambertIndirect} from './IndirectLight.js';
 import {prepareSkyRadiance,nativeSkyTexture} from './PhysicalSky.js';
@@ -105,6 +106,7 @@ export class MeshRendererB {
      syncTransferUniforms(u,state.lightTransfer,state.transferTexture);
      for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
+  setDiscRadiance(input){this.discRadiance=prepareDiscRadiance(input);}
   setIndirectLight(input){this.indirectLight=prepareIndirectLight(input);if(this.indirectUniforms)syncIndirect(this.indirectUniforms,this.indirectLight);}
   setSkyRadiance(input){
     const next=prepareSkyRadiance(input);
@@ -170,7 +172,7 @@ export class MeshRendererB {
     const T=this.THREE;
     const geometry=new T.PlaneGeometry(2,2);
     const material=new T.ShaderMaterial({
-      uniforms:{...atmosphereUniforms(T),uCenter:{value:new T.Vector2()},uSize:{value:new T.Vector2()},
+      uniforms:{...atmosphereUniforms(T),...discUniforms(T),uCenter:{value:new T.Vector2()},uSize:{value:new T.Vector2()},
        uHorizon:{value:new T.Vector3()},uVisible:{value:1},
         uHaloGain:{value:1},uHalo:{value:SUN_HALO},uSky:{value:new T.Vector3(...skyRgb(this.renderSettings?.background?.color))}},
       vertexShader:`
@@ -199,7 +201,7 @@ export class MeshRendererB {
   initializeMoon(){
     const T=this.THREE;
     const material=new T.ShaderMaterial({
-      uniforms:{...atmosphereUniforms(T),uCenter:{value:new T.Vector2()},uSize:{value:new T.Vector2()},
+      uniforms:{...atmosphereUniforms(T),...discUniforms(T),uCenter:{value:new T.Vector2()},uSize:{value:new T.Vector2()},
         uHorizon:{value:new T.Vector3()},uSun:{value:new T.Vector3()},
         uSky:{value:new T.Vector3(...skyRgb(this.renderSettings?.background?.color))}},
       vertexShader:`
@@ -240,6 +242,8 @@ export class MeshRendererB {
     const gl=this.renderer.getContext();
     const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     this.sky.visible=Boolean(state);this.syncDistantPoints(state);
+    if(this.sun)syncDisc(this.sun.material.uniforms,state,this.discRadiance?.sun);
+    if(this.moon)syncDisc(this.moon.material.uniforms,state,this.discRadiance?.moon);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
   }
 

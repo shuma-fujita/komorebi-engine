@@ -1,3 +1,4 @@
+import {prepareDiscRadiance,discLocations,bindDisc} from './DiscRadiance.js';
 import {bindSkyTransfer} from './LightTransfer.js';
 import {bindPhysicalSky} from './PhysicalSky.js';
 import {prepareIndirectLight,INDIRECT_LIGHT_GLSL,indirectLocations,bindIndirect} from './IndirectLight.js';
@@ -111,6 +112,7 @@ export class MeshRendererA {
     for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
+  setDiscRadiance(input){this.discRadiance=prepareDiscRadiance(input);}
   setIndirectLight(input){this.indirectLight=prepareIndirectLight(input);}
   setSkyRadiance(input){
     const next=prepareSkyRadiance(input),texture=next&&this.gl?rawSkyTexture(this.gl,next):null;
@@ -277,7 +279,7 @@ export class MeshRendererA {
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-    this.sun={program,buffer,atmosphere:atmosphereLocations(gl,program),corner:gl.getAttribLocation(program,"aCorner"),
+    this.sun={program,buffer,disc:discLocations(gl,program),atmosphere:atmosphereLocations(gl,program),corner:gl.getAttribLocation(program,"aCorner"),
       center:gl.getUniformLocation(program,"uCenter"),size:gl.getUniformLocation(program,"uSize"),
       horizon:gl.getUniformLocation(program,"uHorizon"),visible:gl.getUniformLocation(program,"uVisible"),
        haloGain:gl.getUniformLocation(program,"uHaloGain"),halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
@@ -289,6 +291,7 @@ export class MeshRendererA {
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);
     bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
+    bindDisc(gl,s.disc,this.atmosphereState,this.discRadiance?.sun);
     gl.uniform2fv(s.center,p.center);gl.uniform2fv(s.size,p.size);
      gl.uniform3fv(s.horizon,p.horizon);gl.uniform1f(s.visible,p.visible);
     gl.uniform1f(s.haloGain,this.sunHaloGain);gl.uniform1f(s.halo,SUN_HALO);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
@@ -307,7 +310,7 @@ export class MeshRendererA {
       varying vec2 vCorner;
       void main(){vCorner=aCorner;gl_Position=vec4(uCenter+aCorner*uSize,0.0,1.0);}
     `,MOON_FRAGMENT);
-    this.moon={program,atmosphere:atmosphereLocations(gl,program),corner:gl.getAttribLocation(program,"aCorner"),
+    this.moon={program,disc:discLocations(gl,program),atmosphere:atmosphereLocations(gl,program),corner:gl.getAttribLocation(program,"aCorner"),
       center:gl.getUniformLocation(program,"uCenter"),size:gl.getUniformLocation(program,"uSize"),
       horizon:gl.getUniformLocation(program,"uHorizon"),sun:gl.getUniformLocation(program,"uSun"),
       sky:gl.getUniformLocation(program,"uSky")};
@@ -319,6 +322,7 @@ export class MeshRendererA {
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(m.program);
     bindAtmosphere(gl,m.atmosphere,this.atmosphereState);
+    bindDisc(gl,m.disc,this.atmosphereState,this.discRadiance?.moon);
     gl.uniform2fv(m.center,p.center);gl.uniform2fv(m.size,p.size);
     gl.uniform3fv(m.horizon,p.horizon);gl.uniform3fv(m.sun,p.sun);
     gl.uniform3fv(m.sky,skyRgb(this.renderSettings?.background?.color));
