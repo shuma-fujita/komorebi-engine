@@ -48,3 +48,6 @@
 
 
 - `HdrCompositePass.js`: WebGL1/2の色のみ全画面コピー（専用VAO、float32維持、固定blend無効）、順序付き集約の実行とcommit/abort。コピーで変更するGL状態を復元。描画callbackは自分のprogram/texture/vertex・depth test・stencil判定・cull等の状態を所有し、共有depth/stencilへの書込禁止、固定blend禁止、write texture参照禁止。事後検査は契約違反の一部を検出するが完全な隔離ではない。失敗時はフレーム全体を破棄すること。WebGL1はOES_vertex_array_objectを要求、WebGL2はnative VAO。GPU実機・GLSLコンパイル・Three.js状態cache・Renderer A/B接続は未検証。GLエラーの全件検査は行わず、context lossのみ明示検出。Devkit依存なし。
+
+
+- Renderer A HDR接続初版: raw RGBA32F pairと共通copy/合成passに変更、EXT_float_blend要求撤去。空・円盤・不透明mesh・影再照明は直接書込、恒星は画面範囲で集約（深度不確実は単独）、透明/発光meshは自己重複を失わないよう三角形単位の個別合成。後者は高負荷の正確性優先の暫定経路。点範囲のGPU一致・float readback・GLSL・GL状態・実GPU未確認。旧描画既定、B/World/Play固定参照未変更。影pass後blend再無効化。64MiB公称上限維持。Devkit依存なし。
