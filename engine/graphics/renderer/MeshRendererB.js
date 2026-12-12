@@ -1,3 +1,4 @@
+import {prepareIndirectLight,indirectUniforms,syncIndirect,patchLambertIndirect} from './IndirectLight.js';
 import {prepareSkyRadiance,nativeSkyTexture} from './PhysicalSky.js';
 import {prepareLightTransfer,createNativeTransfer,transferUniforms,syncTransferUniforms,LIGHT_TRANSFER_GLSL} from './LightTransfer.js';
 import {lightOcclusionUniforms,updateLightOcclusionUniforms,patchLambertLightOcclusion} from './LightOcclusion.js';
@@ -100,6 +101,7 @@ export class MeshRendererB {
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
+  setIndirectLight(input){this.indirectLight=prepareIndirectLight(input);if(this.indirectUniforms)syncIndirect(this.indirectUniforms,this.indirectLight);}
   setSkyRadiance(input){
     const next=prepareSkyRadiance(input);
     if(next&&this.renderer&&!this.renderer.capabilities.isWebGL2&&!this.renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');
@@ -134,6 +136,7 @@ export class MeshRendererB {
     if(this.physicalSky){if(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');this.physicalSkyTexture=nativeSkyTexture(THREE,this.physicalSky);}
     if(this.lightTransfer){if(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');this.transferTexture=createNativeTransfer(THREE,this.lightTransfer);}
     this.transferUniforms=transferUniforms(THREE,this.lightTransfer,this.transferTexture);
+    this.indirectUniforms=indirectUniforms(THREE,this.indirectLight);
     renderer.setPixelRatio(Math.max(1,Math.min(this.maxPixelRatio,window.devicePixelRatio||1)));
     renderer.setClearColor(this.renderSettings?.background?.color??0xc0d6c5);
     renderer.autoClear=false;
@@ -365,6 +368,7 @@ export class MeshRendererB {
     material.onBeforeCompile=shader=>{
       this.bodyLightUniforms??=lightOcclusionUniforms(this.THREE,this.lightOccluder);
       patchLambertLightOcclusion(shader,this.THREE.ShaderChunk.lights_lambert_pars_fragment,this.bodyLightUniforms,{glsl:LIGHT_TRANSFER_GLSL,uniforms:this.transferUniforms});
+      patchLambertIndirect(shader,this.indirectUniforms);
       if(background){
         shader.uniforms.uInlayBackground={value:background};
         shader.fragmentShader="uniform vec3 uInlayBackground;\n"+shader.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.rgb=mix(uInlayBackground,diffuseColor.rgb,diffuseColor.a);\n diffuseColor.a=1.0;\n#endif");
@@ -548,7 +552,7 @@ export class MeshRendererB {
     this.distantTexture?.dispose();this.distantTexture=null;this.distantField=null;
     this.releaseDistantPoints();
     this.physicalSkyTexture?.dispose();this.physicalSkyTexture=null;
-    this.transferTexture?.dispose();this.transferTexture=null;this.transferUniforms=null;
+    this.transferTexture?.dispose();this.transferTexture=null;this.transferUniforms=null;this.indirectUniforms=null;
     this.renderer?.dispose();
     if(this.sun){this.scene?.remove(this.sun);this.sun.geometry.dispose();this.sun.material.dispose();this.sun=null;}
     if(this.moon){this.scene?.remove(this.moon);this.moon.geometry.dispose();this.moon.material.dispose();this.moon=null;}

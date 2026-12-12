@@ -1,3 +1,4 @@
+import {prepareIndirectLight,INDIRECT_LIGHT_GLSL,indirectLocations,bindIndirect} from './IndirectLight.js';
 import {prepareSkyRadiance,rawSkyTexture} from './PhysicalSky.js';
 import {LIGHT_TRANSFER_GLSL,prepareLightTransfer,createRawTransfer,transferValues} from './LightTransfer.js';
 import {LIGHT_OCCLUSION_GLSL,lightOcclusionValues} from './LightOcclusion.js';
@@ -106,6 +107,7 @@ export class MeshRendererA {
     for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
+  setIndirectLight(input){this.indirectLight=prepareIndirectLight(input);}
   setSkyRadiance(input){
     const next=prepareSkyRadiance(input),texture=next&&this.gl?rawSkyTexture(this.gl,next):null;
     if(this.physicalSkyTexture)this.gl.deleteTexture(this.physicalSkyTexture);
@@ -167,6 +169,7 @@ export class MeshRendererA {
       ${this.lightingGLSL}
       ${LIGHT_OCCLUSION_GLSL}
       ${LIGHT_TRANSFER_GLSL}
+      ${INDIRECT_LIGHT_GLSL}
       uniform vec2 uShadowEnabled;
       varying vec2 vUV;
       varying vec3 vNormal;
@@ -204,7 +207,7 @@ export class MeshRendererA {
         float sun=(1.0-uShadowEnabled.x)*bodyLightVisibility(vLightWorldPosition,uLightDirection);
         float moon=(1.0-uShadowEnabled.y)*bodyLightVisibility(vLightWorldPosition,uReflectedDirection);
         vec3 n=normalize(vNormal*(gl_FrontFacing?1.0:-1.0));
-        vec3 lit=base*(uAmbientLight+uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection));
+        vec3 lit=base*(uAmbientLight+indirectDiffuse(n)+uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection));
         if(uEmissionStrength>0.0){
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
           if(coverage>0.0)lit=emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
@@ -220,6 +223,7 @@ export class MeshRendererA {
         gl_FragColor=vec4(color,uOpacity);
       }`;
     this.program=makeProgram(gl,vs,fs);
+    this.indirectLocations=indirectLocations(gl,this.program);
     this.initializeSun();
     this.initializeMoon();
     this.initializeSky();
@@ -483,6 +487,7 @@ export class MeshRendererA {
     gl.uniformMatrix4fv(this.location.view,false,view);
     this.bindLighting(this.location);
     this.bindBodyLight();
+    bindIndirect(gl,this.indirectLocations,this.indirectLight);
     for(const [k,v] of Object.entries(transferValues(this.lightTransfer))){const loc=gl.getUniformLocation(this.program,k);if(typeof v==='number')gl.uniform1f(loc,v);else gl.uniform2fv(loc,v);}
     gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.transferTexture??this.whiteTexture);gl.uniform1i(gl.getUniformLocation(this.program,'uLightTransfer'),2);
     gl.uniform2f(this.location.shadowEnabled,0,0);

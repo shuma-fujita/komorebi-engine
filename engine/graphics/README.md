@@ -24,3 +24,5 @@
 - `PhysicalSky.js`: 利用側から任意方向の分光放射輝度を受け、全周の線形RGB floatテクスチャへ変換する。A/Bの任意API `setSkyRadiance({table,exposure})` で空背景と太陽・月の背景合成に接続。方位は周期補間、鉛直は方向余弦で補間。既定64×32、32KiB。生成は観測位置・光源条件変更時に利用側が管理。既存の表示トーン、恒星点描画、太陽・月の円盤色は別工程。実GPU・ゲーム接続・生成時間未検証。
 
 - `DiffuseIrradiance.js`: 任意方向の線形RGB放射輝度を2次球面調和関数（9 RGB係数）に射影し、余弦積分した面照度を事前計算する。既存の物理空テクスチャを再利用可能。露出・材質反射・局所遮蔽・地面反射は含まない。低次近似の負値は最終評価でクリップ。GPU接続・ゲーム接続は別工程。
+
+- `IndirectLight.js`: mesh A/B の任意API `setIndirectLight({coefficients,exposure})` / `setIndirectLight(null)`。9組の球面調和係数を面法線で評価し、Lambert反射の1/piと共通露出を適用する。直接光の影マスクとは独立。既存ambientを残すため物理経路はambientをゼロにすること。観測地点共通の近似で局所遮蔽・地面反射・実GPU・World接続は未対応。
