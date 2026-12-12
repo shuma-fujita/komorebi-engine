@@ -1,3 +1,4 @@
+import {SOLAR_EMITTER} from './solar-emission.js';
 import {greenwichMeanSiderealAngle} from './sidereal-time.js';
 import {wrapAngle} from './kinematics.js';
 
@@ -35,7 +36,7 @@ export function solarSystemAt(epochMs){
  const relative=equatorial([r*cos(lat)*cos(lon),r*cos(lat)*sin(lon),r*sin(lat)]);
  // Mean equatorial frame approximates J2000; no precession, nutation or
  // light-time correction. Lunar facing direction is a synchronous approximation.
- return freeze({epochMs,sun:freeze({positionKm:freeze([0,0,0])}),
+ return freeze({epochMs,sun:freeze({positionKm:freeze([0,0,0]),emitter:SOLAR_EMITTER}),
  earth:freeze({positionKm:freeze(earth),rotationAngle:greenwichMeanSiderealAngle(epochMs),north:freeze([0,1,0])}),
  moon:freeze({positionKm:freeze(earth.map((v,i)=>v+relative[i])),earthRelativePositionKm:freeze(relative),facingEarth:freeze(relative.map(v=>-v/Math.hypot(...relative)))})});
 }
