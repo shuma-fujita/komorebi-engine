@@ -1,3 +1,4 @@
+import {prepareSkyRadiance,nativeSkyTexture} from './PhysicalSky.js';
 import {prepareLightTransfer,createNativeTransfer,transferUniforms,syncTransferUniforms,LIGHT_TRANSFER_GLSL} from './LightTransfer.js';
 import {lightOcclusionUniforms,updateLightOcclusionUniforms,patchLambertLightOcclusion} from './LightOcclusion.js';
 import {skyOcclusionState} from './SkyOcclusion.js';
@@ -99,6 +100,12 @@ export class MeshRendererB {
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
+  setSkyRadiance(input){
+    const next=prepareSkyRadiance(input);
+    if(next&&this.renderer&&!this.renderer.capabilities.isWebGL2&&!this.renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');
+    const texture=next&&this.THREE?nativeSkyTexture(this.THREE,next):null;
+    this.physicalSkyTexture?.dispose();this.physicalSky=next;this.physicalSkyTexture=texture;
+  }
   setLightTransfer(input){
     const next=prepareLightTransfer(input);
     if(next&&this.renderer&&!this.renderer.capabilities.isWebGL2&&!this.renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');
@@ -124,6 +131,7 @@ export class MeshRendererB {
     const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js");
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: true });
     this.canvas = canvas; this.THREE = THREE; this.renderer = renderer;
+    if(this.physicalSky){if(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');this.physicalSkyTexture=nativeSkyTexture(THREE,this.physicalSky);}
     if(this.lightTransfer){if(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');this.transferTexture=createNativeTransfer(THREE,this.lightTransfer);}
     this.transferUniforms=transferUniforms(THREE,this.lightTransfer,this.transferTexture);
     renderer.setPixelRatio(Math.max(1,Math.min(this.maxPixelRatio,window.devicePixelRatio||1)));
@@ -223,7 +231,7 @@ export class MeshRendererB {
     if(!this.sky)return;
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
-    const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     this.sky.visible=Boolean(state);this.syncDistantPoints(state);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
   }
@@ -539,6 +547,7 @@ export class MeshRendererB {
     this.shadowVolumes?.dispose();this.shadowVolumes=null;
     this.distantTexture?.dispose();this.distantTexture=null;this.distantField=null;
     this.releaseDistantPoints();
+    this.physicalSkyTexture?.dispose();this.physicalSkyTexture=null;
     this.transferTexture?.dispose();this.transferTexture=null;this.transferUniforms=null;
     this.renderer?.dispose();
     if(this.sun){this.scene?.remove(this.sun);this.sun.geometry.dispose();this.sun.material.dispose();this.sun=null;}

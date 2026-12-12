@@ -1,3 +1,4 @@
+import {PHYSICAL_SKY_GLSL,physicalSkyKeys,physicalSkyUniforms,bindPhysicalSky,syncPhysicalSky} from './PhysicalSky.js';
 import {SKY_OCCLUSION_GLSL,occlusionKeys,occlusionUniforms,syncOcclusion,bindOcclusion} from './SkyOcclusion.js';
 import {cameraBasis} from "./RenderPose.js";
 import {DISTANT_SOURCE_GLSL} from './DistantSources.js';
@@ -17,6 +18,8 @@ export function skyCamera(camera,aspect){
 export const ATMOSPHERE_GLSL=`
  ${ATMOSPHERE_MODEL_GLSL}
  ${SKY_OCCLUSION_GLSL}
+ ${PHYSICAL_SKY_GLSL}
+ vec3 atmosphereRadiance(vec3 view,vec3 sun){return uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,sun);}
  uniform vec3 uAtmosphereSun;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp;
  uniform vec2 uSkyViewport;
@@ -29,7 +32,7 @@ export const ATMOSPHERE_GLSL=`
   if(uAtmosphereEnabled<0.5)return fallback;
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
-  return skyDisplayRgb(skyRadiance(view,uAtmosphereSun));
+  return skyDisplayRgb(atmosphereRadiance(view,uAtmosphereSun));
  }
 `;
 export const SKY_FRAGMENT=`
@@ -39,15 +42,16 @@ export const SKY_FRAGMENT=`
  void main(){
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
-  vec3 radiance=skyRadiance(view,uAtmosphereSun);
-  gl_FragColor=vec4(skyDisplayRgb(radiance+distantRadiance(view,radiance-vec3(0.002,0.0035,0.009))),1.0);
+  vec3 radiance=atmosphereRadiance(view,uAtmosphereSun);
+  gl_FragColor=vec4(skyDisplayRgb(radiance+distantRadiance(view,uPhysicalSkyEnabled>0.5?radiance:radiance-vec3(0.002,0.0035,0.009))),1.0);
  }
 `;
 export function atmosphereLocations(gl,program){
- return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled',...occlusionKeys].map(k=>[k,gl.getUniformLocation(program,k)]));
+ return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled',...occlusionKeys,...physicalSkyKeys].map(k=>[k,gl.getUniformLocation(program,k)]));
 }
 export function bindAtmosphere(gl,u,state){
  bindOcclusion(gl,u,state?.occlusion);
+ bindPhysicalSky(gl,u,state);
  gl.uniform1f(u.uAtmosphereEnabled,state?1:0);
  if(!state)return;
  gl.uniform3fv(u.uAtmosphereSun,state.sun);
@@ -57,12 +61,13 @@ export function bindAtmosphere(gl,u,state){
  gl.uniform2fv(u.uSkyViewport,state.viewport);
 }
 export function atmosphereUniforms(T){
- return {...occlusionUniforms(T),uAtmosphereSun:{value:new T.Vector3()},uSkyForward:{value:new T.Vector3()},
+ return {...occlusionUniforms(T),...physicalSkyUniforms(T),uAtmosphereSun:{value:new T.Vector3()},uSkyForward:{value:new T.Vector3()},
  uSkyRight:{value:new T.Vector3()},uSkyUp:{value:new T.Vector3()},
  uSkyViewport:{value:new T.Vector2(1,1)},uAtmosphereEnabled:{value:0}};
 }
 export function syncAtmosphere(u,state){
  syncOcclusion(u,state?.occlusion);
+ syncPhysicalSky(u,state);
  u.uAtmosphereEnabled.value=state?1:0;
  if(!state)return;
  u.uAtmosphereSun.value.set(...state.sun);

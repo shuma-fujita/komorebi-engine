@@ -1,3 +1,4 @@
+import {prepareSkyRadiance,rawSkyTexture} from './PhysicalSky.js';
 import {LIGHT_TRANSFER_GLSL,prepareLightTransfer,createRawTransfer,transferValues} from './LightTransfer.js';
 import {LIGHT_OCCLUSION_GLSL,lightOcclusionValues} from './LightOcclusion.js';
 import {skyOcclusionState} from './SkyOcclusion.js';
@@ -105,6 +106,11 @@ export class MeshRendererA {
     for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
+  setSkyRadiance(input){
+    const next=prepareSkyRadiance(input),texture=next&&this.gl?rawSkyTexture(this.gl,next):null;
+    if(this.physicalSkyTexture)this.gl.deleteTexture(this.physicalSkyTexture);
+    this.physicalSky=next;this.physicalSkyTexture=texture;
+  }
   setLightTransfer(input){
     const next=prepareLightTransfer(input),texture=next&&this.gl?createRawTransfer(this.gl,next):null;
     if(this.transferTexture)this.gl.deleteTexture(this.transferTexture);
@@ -129,6 +135,7 @@ export class MeshRendererA {
     const gl=canvas.getContext("webgl",{antialias:true,alpha:false,depth:true,stencil:true});
     if (!gl) throw new Error("Renderer A: WebGL unavailable");
     this.canvas=canvas; this.gl=gl;
+    if(this.physicalSky)this.physicalSkyTexture=rawSkyTexture(gl,this.physicalSky);
     if(this.lightTransfer)this.transferTexture=createRawTransfer(gl,this.lightTransfer);
     if(gl.getParameter(gl.STENCIL_BITS)<8)throw new Error("Shadow volume requires 8 stencil bits");
     const vs=`
@@ -323,7 +330,7 @@ export class MeshRendererA {
   }
   drawSky(camera,aspect){
     const gl=this.gl,s=this.sky,basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
-    this.atmosphereState=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    this.atmosphereState=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,fallbackTexture:this.whiteTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
@@ -555,6 +562,7 @@ export class MeshRendererA {
 
   dispose() {
     if(!this.gl)return;
+    if(this.physicalSkyTexture)this.gl.deleteTexture(this.physicalSkyTexture);this.physicalSkyTexture=null;
     if(this.transferTexture)this.gl.deleteTexture(this.transferTexture);this.transferTexture=null;
     for(const item of this.buffers.values()){
       for(const buffer of Object.values(item.buffers))this.gl.deleteBuffer(buffer);
