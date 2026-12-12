@@ -1,3 +1,4 @@
+import {SKY_TRANSFER_GLSL,transferKeys} from './LightTransfer.js';
 import {PHYSICAL_SKY_GLSL,physicalSkyKeys} from './PhysicalSky.js';
 import {SKY_OCCLUSION_GLSL,occlusionKeys,skyOcclusionState} from './SkyOcclusion.js';
 import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
@@ -55,6 +56,7 @@ export const POINT_FRAGMENT=`
  ${ATMOSPHERE_MODEL_GLSL}
  ${SKY_OCCLUSION_GLSL}
  ${PHYSICAL_SKY_GLSL}
+ ${SKY_TRANSFER_GLSL}
  void main(){
   float r=length(gl_PointCoord*2.0-1.0);
   if(r>=1.0||vStrength<=0.0)discard;
@@ -65,10 +67,11 @@ export const POINT_FRAGMENT=`
   vec3 base=uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,uAtmosphereSun);
   float brightness=max(base.r,max(base.g,base.b));
   float contrast=uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
-  gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile*contrast),1.0);
+  vec3 transmission=uPhysicalSkyEnabled>0.5?skyLightTransfer(normalize(vDirection)):vec3(1.0);
+  gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*transmission*vStrength*profile*contrast),1.0);
  }
 `;
-export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uPhysicalStarMode',...occlusionKeys,...physicalSkyKeys];
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uPhysicalStarMode',...occlusionKeys,...physicalSkyKeys,...transferKeys];
 export function pointState(state,basis,scale,gain=1){
  return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uPhysicalStarMode:state.physicalSky?1:0,uSkyViewport:state.viewport};
 }

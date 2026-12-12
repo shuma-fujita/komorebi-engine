@@ -84,7 +84,7 @@ export class MeshRendererB {
         geometry.setAttribute('aSourceColor',new T.BufferAttribute(packed.colors,3));
         geometry.setAttribute('aFlux',new T.BufferAttribute(packed.flux,1));
         const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uPhysicalStarMode'||k==='uPointScale'||k==='uStarGain'||k==='uOcclusionEnabled'||k==='uOcclusionResidual')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
-        Object.assign(uniforms,physicalSkyUniforms(T));
+        Object.assign(uniforms,physicalSkyUniforms(T),transferUniforms(T,null,null));
          const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
         const mesh=new T.Points(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=-100000.75;mesh.visible=false;
         this.scene.add(mesh);this.distantPoints=mesh;
@@ -102,6 +102,7 @@ export class MeshRendererB {
     p.visible=Boolean(state&&this.pointBasis);if(!p.visible)return;
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
     syncPhysicalSky(u,state);
+     syncTransferUniforms(u,state.lightTransfer,state.transferTexture);
      for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
   setIndirectLight(input){this.indirectLight=prepareIndirectLight(input);if(this.indirectUniforms)syncIndirect(this.indirectUniforms,this.indirectLight);}
@@ -237,7 +238,7 @@ export class MeshRendererB {
     if(!this.sky)return;
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
-    const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     this.sky.visible=Boolean(state);this.syncDistantPoints(state);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
   }

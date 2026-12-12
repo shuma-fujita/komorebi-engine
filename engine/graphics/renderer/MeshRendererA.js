@@ -1,3 +1,4 @@
+import {bindSkyTransfer} from './LightTransfer.js';
 import {bindPhysicalSky} from './PhysicalSky.js';
 import {prepareIndirectLight,INDIRECT_LIGHT_GLSL,indirectLocations,bindIndirect} from './IndirectLight.js';
 import {prepareSkyRadiance,rawSkyTexture} from './PhysicalSky.js';
@@ -102,6 +103,7 @@ export class MeshRendererA {
     const gl=this.gl,scale=gl.drawingBufferHeight/Math.max(1,this.canvas.clientHeight||gl.drawingBufferHeight);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(p.program);
     bindPhysicalSky(gl,p.uniforms,state);
+     bindSkyTransfer(gl,p.uniforms,state);
      for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')gl.uniform1f(p.uniforms[k],v);else if(v.length===2)gl.uniform2fv(p.uniforms[k],v);else gl.uniform3fv(p.uniforms[k],v);}
     for(const a of p.attrs){gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,a.size,gl.FLOAT,false,0,0);}
     gl.drawArrays(gl.POINTS,0,p.count);
@@ -336,7 +338,7 @@ export class MeshRendererA {
   }
   drawSky(camera,aspect){
     const gl=this.gl,s=this.sky,basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
-    this.atmosphereState=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,fallbackTexture:this.whiteTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    this.atmosphereState=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,fallbackTexture:this.whiteTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);
