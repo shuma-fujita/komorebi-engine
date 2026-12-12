@@ -42,3 +42,6 @@
 - mesh A 任意API `setHdrObserver({inputExposure,white,interval})` / null。既定無効。完全な物理照明入力・ゼロambient・共通入力露出を要求。既存露出を数値格納倍率として保持し、最終表示で一度だけ除去。HDR時のみ直接Lambert 1/pi、sRGB材質の線形化、物理空・円盤の旧表示変換除去、点星を背景へ加算（従来の相対光量・点サイズの近似を保持）、GPU測光と最終表示。旧fog・sky guide・旧星テクスチャはHDR時対象外、発光強度は旧近似。RGBA32F+depth/stencil、EXT_float_blendを要求、MSAAなし、能力不足は明示エラー。World入力整合、B、Play接続、GLSL/実機未検証。WebGL1のpacked depth/stencilはコア機能なので非標準拡張名の要求を除去。
 
 - mesh B 任意HDR APIをAと共通化。Three.js FloatType render target（depth/stencil、MSAAなし）、native測光と表示ShaderMaterial、物理直接光のLambert補正、従来grade・色変換・fogの除去、HDR背景シェーダー共通化。raw shadow pass後に描画先を再設定。切替時に材質・geometryキャッシュを再構築。旧モード既定。実GPU・Three.js状態復元・ブレンド・A/B材質一致は未検証。World/Play未接続。HDR時の霧・ガイドは暫定対象外。
+
+
+- `HdrComposite.js`: 32bit HDR互換描画の独立基盤。RGBA32F二面・共有depth/stencil、36B/pxの公称予算（既定64MiB）、WebGL1/2割当、読み書き別identityとcommit/abort、順序を維持する非重複画面矩形集約、線形光の加算/straight alpha GLSL。float blend拡張不要。コピー・描画・GL状態管理は次工程、depth/stencilは合成中read-only。未知境界は単独、自己重複描画は別途分解が必要。Three.js接続、実GPU、Renderer A/Bは未変更。Devkit実行時依存なし。
