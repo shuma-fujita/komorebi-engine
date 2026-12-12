@@ -42,6 +42,7 @@ export class MeshRendererA {
     this.shadowVolumes=null;
     this.buffers = new Map();
     this.lastFrameId = -1;
+    this.frontCull=null; // Shadow pass owns GL culling state.
     this.relightOptimizationStatus="legacy";
     this.drawState=null;
   }
@@ -402,6 +403,8 @@ export class MeshRendererA {
 
   draw(object) {
     const gl=this.gl,l=this.location,entry=this.prepare(object.geometry);
+    const front=object.geometry.side==='front'||Boolean(object.surface?.glow);
+    if(this.frontCull!==front){if(front){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}else gl.disable(gl.CULL_FACE);this.frontCull=front;}
     const state=this.drawState;
     if(state){state.draw(object,entry,this.nightEmissionEnabled);if(this.performanceSample){this.performanceSample[this.performanceSample.drawPhase]++;this.performanceSample.drawVertices+=entry.count;}return;}
     gl.uniform3fv(l.offset,object.position);
@@ -464,6 +467,7 @@ export class MeshRendererA {
     gl.uniform1f(this.location.fogDensity,fog?.density??.008);
     gl.uniform3fv(this.location.fogColor,hexRgb(fog?.color??'#c0d6c5'));
     // Transparent surfaces are blended after opaque objects and do not write depth.
+    this.frontCull=null;
     gl.depthMask(true);
     for(const obj of objects) {
       if(obj.shape!=="mesh")throw new TypeError("Renderer A supports mesh profile only");
@@ -510,6 +514,7 @@ export class MeshRendererA {
        try{for(const obj of glows)this.draw(obj);}finally{gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);}
       }
     }
+    gl.disable(gl.CULL_FACE);this.frontCull=null;
     gl.depthMask(true);
     if(sample)sample.alphaMs=performance.now()-mark;
     this.lastFrameId=snapshot.frameId;

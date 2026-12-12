@@ -331,7 +331,7 @@ export class MeshRendererB {
   makeMesh(item) {
     if(item.surface?.glow)return this.makeGlowMesh(item);
     const material=this.litMaterial({
-      vertexColors:!item.surface,side:this.THREE.DoubleSide,transparent:false,
+      vertexColors:!item.surface,side:item.geometry.side==='front'?this.THREE.FrontSide:this.THREE.DoubleSide,transparent:false,
       depthWrite:true
     });
     const background=item.surface?new this.THREE.Color(item.surface.color):null;

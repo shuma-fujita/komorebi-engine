@@ -58,3 +58,11 @@ test("invalid mesh attribute lengths, alpha and duplicate IDs are rejected",()=>
   assert.throws(()=>createMeshRenderSnapshot({...base,objects:[item,item]}),/Duplicate/);
   assert.throws(()=>createMeshRenderSnapshot({...base,objects:[{...item,opacity:1.3}]}),/opacity/i);
 });
+
+test("mesh geometry can opt into front-only rendering without changing legacy default",()=>{
+ const legacy=triangle(),front=createMeshGeometry({...legacy,id:'front',side:'front'});
+ assert.equal(legacy.side,undefined);assert.equal(front.side,'front');
+ assert.throws(()=>createMeshGeometry({...legacy,side:'invalid'}),/side/);
+ const snapshot=createMeshRenderSnapshot({frameId:1,camera:{eye:[0,0,2],target:[0,0,0]},objects:[{id:'front',geometry:front,position:[0,0,0]}]});
+ assert.equal(snapshot.objects[0].geometry.side,'front');
+});
