@@ -6,10 +6,13 @@ export function createLighting(input){
  const fail=path=>{throw new TypeError("Invalid lighting: "+path);};
  if(!exact(input,["ambient","directional"])&&!exact(input,["ambient","directional","reflected"]))fail("settings");
  function light(v,keys,path){
-  if(!exact(v,keys))fail(path);
-  if(typeof v.color!=="string"||!/^#[0-9a-fA-F]{6}$/.test(v.color))fail(path+".color");
+  const linear=exact(v,keys.filter(k=>k!=="color").concat("linearRgb"));
+  if(!linear&&!exact(v,keys))fail(path);
+  if(linear){
+   if(!Array.isArray(v.linearRgb)||v.linearRgb.length!==3||!v.linearRgb.every(x=>Number.isFinite(x)&&x>=0&&x<=1))fail(path+".linearRgb");
+  }else if(typeof v.color!=="string"||!/^#[0-9a-fA-F]{6}$/.test(v.color))fail(path+".color");
   if(!Number.isFinite(v.intensity)||v.intensity<0||v.intensity>16)fail(path+".intensity");
-  return {color:v.color.toLowerCase(),intensity:v.intensity};
+  return linear?{linearRgb:Object.freeze([...v.linearRgb]),intensity:v.intensity}:{color:v.color.toLowerCase(),intensity:v.intensity};
  }
  const ambient=light(input.ambient,["color","intensity"],"ambient");
  const directional=light(input.directional,["color","intensity","direction"],"directional");

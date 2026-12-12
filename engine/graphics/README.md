@@ -12,3 +12,5 @@
 - `SunDisplay.js` projects the directional-light vector at infinity. A shows a simple disc, B adds a soft halo. The direction and visibility follow the renderer's current lighting; no time/location policy is stored in Engine. Cast shadows are handled separately by the shared stencil shadow-volume pass; the celestial display does not generate map geometry.
 
 - Mesh snapshot: optional `rotation` is a column-major 3×3 proper rotation (local X/Y/Z axes in render space), overriding legacy yaw. Optional camera `up` specifies view orientation. Both mesh backends and stencil volume extrusion use the same rotation; sky projection follows camera up. Physical horizon, atmosphere vertical, caster eligibility, box profile and game connections remain separate work.
+
+- `RadiometricLight.js` / `LightingSettings.js`: 物理計算から得た非負の線形RGBを、全光源共通の露出係数で強度と正規化RGBへ分離する任意の照明入力経路。A/Bは線形値を直接受け取り、HEX経路は既存互換のため維持する。強度上限超過は黙って切り詰めず拒否する。分光からRGBへの変換、空間的な透過率、空・間接光、ゲーム接続は別工程。
