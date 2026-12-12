@@ -14,3 +14,5 @@
 - Mesh snapshot: optional `rotation` is a column-major 3×3 proper rotation (local X/Y/Z axes in render space), overriding legacy yaw. Optional camera `up` specifies view orientation. Both mesh backends and stencil volume extrusion use the same rotation; sky projection follows camera up. Physical horizon, atmosphere vertical, caster eligibility, box profile and game connections remain separate work.
 
 - `RadiometricLight.js` / `LightingSettings.js`: 物理計算から得た非負の線形RGBを、全光源共通の露出係数で強度と正規化RGBへ分離する任意の照明入力経路。A/Bは線形値を直接受け取り、HEX経路は既存互換のため維持する。強度上限超過は黙って切り詰めず拒否する。分光からRGBへの変換、空間的な透過率、空・間接光、ゲーム接続は別工程。
+
+- `SpectralColor.js`: Wyman et al. (2013) https://jcgt.org/published/0002/02/01/ のCIE 1931近似で波長別光をXYZへ積分する重みを事前生成し、線形sRGBへ変換する。既定440–680nm・24中点サンプル。負のRGBのクリップは明示的な表示操作。露出・白色順応・トーンマッピングは別契約。

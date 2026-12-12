@@ -3,7 +3,7 @@
 // No integration, time, source, atmosphere identity or rendering dependency.
 function nonnegative(v){if(!Number.isFinite(v)||v<0)throw new RangeError('Invalid nonnegative value');return v;}
 function positive(v){if(nonnegative(v)===0)throw new RangeError('Expected positive value');return v;}
-function density(profile,h){
+export function relativeDensityAt(profile,h){
  switch(profile.kind){
  case 'exponential':return Math.exp(-h/positive(profile.scaleHeightM));
  case 'triangular':return Math.max(0,1-Math.abs(h-nonnegative(profile.centerHeightM))/positive(profile.halfWidthM));
@@ -11,7 +11,7 @@ function density(profile,h){
  default:throw new TypeError('Unknown density profile');
  }
 }
-function coefficient(model,w){
+export function opticalCoefficientAt(model,w){
  switch(model.kind){
  case 'constant':return nonnegative(model.coefficientPerM);
  case 'power':{
@@ -36,9 +36,9 @@ export function mediumPropertiesAt(medium,heightM,wavelengthM){
  if(!Number.isFinite(heightM)||heightM<0)throw new RangeError('Height must be outside the solid');
  positive(wavelengthM);positive(medium.topHeightM);
  const components=medium.components.map(c=>{
-  const relativeDensity=heightM>=medium.topHeightM?0:density(c.density,heightM);
-  const scatteringPerM=relativeDensity===0?0:relativeDensity*coefficient(c.scattering,wavelengthM);
-  const absorptionPerM=relativeDensity===0?0:relativeDensity*coefficient(c.absorption,wavelengthM);
+  const relativeDensity=heightM>=medium.topHeightM?0:relativeDensityAt(c.density,heightM);
+  const scatteringPerM=relativeDensity===0?0:relativeDensity*opticalCoefficientAt(c.scattering,wavelengthM);
+  const absorptionPerM=relativeDensity===0?0:relativeDensity*opticalCoefficientAt(c.absorption,wavelengthM);
   return {id:c.id,relativeDensity,scatteringPerM,absorptionPerM,phase:c.phase};
  });
  const scatteringPerM=components.reduce((s,c)=>s+c.scatteringPerM,0);
