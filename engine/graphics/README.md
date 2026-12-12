@@ -45,3 +45,6 @@
 
 
 - `HdrComposite.js`: 32bit HDR互換描画の独立基盤。RGBA32F二面・共有depth/stencil、36B/pxの公称予算（既定64MiB）、WebGL1/2割当、読み書き別identityとcommit/abort、順序を維持する非重複画面矩形集約、線形光の加算/straight alpha GLSL。float blend拡張不要。コピー・描画・GL状態管理は次工程、depth/stencilは合成中read-only。未知境界は単独、自己重複描画は別途分解が必要。Three.js接続、実GPU、Renderer A/Bは未変更。Devkit実行時依存なし。
+
+
+- `HdrCompositePass.js`: WebGL1/2の色のみ全画面コピー（専用VAO、float32維持、固定blend無効）、順序付き集約の実行とcommit/abort。コピーで変更するGL状態を復元。描画callbackは自分のprogram/texture/vertex・depth test・stencil判定・cull等の状態を所有し、共有depth/stencilへの書込禁止、固定blend禁止、write texture参照禁止。事後検査は契約違反の一部を検出するが完全な隔離ではない。失敗時はフレーム全体を破棄すること。WebGL1はOES_vertex_array_objectを要求、WebGL2はnative VAO。GPU実機・GLSLコンパイル・Three.js状態cache・Renderer A/B接続は未検証。GLエラーの全件検査は行わず、context lossのみ明示検出。Devkit依存なし。
