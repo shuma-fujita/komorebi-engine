@@ -36,3 +36,5 @@
 - `ObserverDisplay.js`: Devkit v3の観測者近似とGPU HDR表示関数をGraphicsへ移植。露出前線形RGBを入力し、測光・暗所色覚・白色順応・時間応答・共通GLSL表示変換を提供。暫定研究パラメータを維持。製品描画への接続、浮動小数HDR描画先、測光取得、既存露出の除去、Lambert直接光の整合、A/B実機検証は別工程。Devkitへの実行時依存なし。
 
 - `HdrFrame.js`: 独立HDR基盤。線形放射輝度の数値格納倍率（観測者露出とは別）、RGBA32F+depth/stencilのWebGL1描画先、規則格子測光のCPU参照・GLSL、観測者状態管理と共通表示関数。既定64MiBの名目割当上限。float描画先非対応は明示エラー。格子測光は細い光源を取り逃す可能性あり。実際の測光パス・readback・A/B描画接続・MSAA・実機能力検証は未実装。既存Rendererは変更なし。
+
+- `HdrPass.js`: WebGL1のHDR測光・最終表示パスを独立実装。32×18のfloat測光ターゲットからreadPixelsし、既定0.25秒間隔で測光、毎表示フレーム順応更新。入力格納倍率を除いて物理RGBを復元。GL状態復元、フィードバック拒否、明示dispose、VAO非対応時の制限を含む。実GPUのfloat readback・GLSL・状態復元は未検証。RGBA32Fへのブレンド、MSAA、Three.js状態キャッシュ、A/B本体描画の接続は別工程。測光は同期readPixelsであり停止時間は未計測。
