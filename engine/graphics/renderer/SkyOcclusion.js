@@ -12,12 +12,15 @@ export const occlusionKeys=Object.keys(skyOcclusionState(null,null));
 export const SKY_OCCLUSION_GLSL=`
  uniform highp float uOcclusionEnabled,uOcclusionResidual;
  uniform highp vec3 uOcclusionOrigin,uOcclusionX,uOcclusionY,uOcclusionZ;
+ bool ellipsoidOccluded(highp vec3 origin,highp float residual,highp vec3 d){
+  highp float b=dot(origin,d);
+  if(residual < -1e-7)return true;
+  return b<0.0 && b*b>dot(d,d)*max(0.0,residual);
+ }
+ highp vec3 occlusionDirection(highp vec3 v){return uOcclusionX*v.x+uOcclusionY*v.y+uOcclusionZ*v.z;}
  bool skyOccluded(highp vec3 view){
   if(uOcclusionEnabled<0.5)return view.y<0.0;
-  highp vec3 d=uOcclusionX*view.x+uOcclusionY*view.y+uOcclusionZ*view.z;
-  highp float b=dot(uOcclusionOrigin,d);
-  if(uOcclusionResidual < -1e-7)return true;
-  return b<0.0 && b*b>dot(d,d)*max(0.0,uOcclusionResidual);
+  return ellipsoidOccluded(uOcclusionOrigin,uOcclusionResidual,occlusionDirection(view));
  }
 `;
 export function occlusionUniforms(T){
