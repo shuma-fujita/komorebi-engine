@@ -1,3 +1,4 @@
+import {physicalSkyUniforms,syncPhysicalSky} from './PhysicalSky.js';
 import {prepareIndirectLight,indirectUniforms,syncIndirect,patchLambertIndirect} from './IndirectLight.js';
 import {prepareSkyRadiance,nativeSkyTexture} from './PhysicalSky.js';
 import {prepareLightTransfer,createNativeTransfer,transferUniforms,syncTransferUniforms,LIGHT_TRANSFER_GLSL} from './LightTransfer.js';
@@ -82,8 +83,9 @@ export class MeshRendererB {
         geometry.setAttribute('position',new T.BufferAttribute(packed.positions,3));
         geometry.setAttribute('aSourceColor',new T.BufferAttribute(packed.colors,3));
         geometry.setAttribute('aFlux',new T.BufferAttribute(packed.flux,1));
-        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uPointScale'||k==='uStarGain'||k==='uOcclusionEnabled'||k==='uOcclusionResidual')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
-        const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
+        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uPhysicalStarMode'||k==='uPointScale'||k==='uStarGain'||k==='uOcclusionEnabled'||k==='uOcclusionResidual')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
+        Object.assign(uniforms,physicalSkyUniforms(T));
+         const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
         const mesh=new T.Points(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=-100000.75;mesh.visible=false;
         this.scene.add(mesh);this.distantPoints=mesh;
       }
@@ -99,7 +101,8 @@ export class MeshRendererB {
     const p=this.distantPoints;if(!p)return;
     p.visible=Boolean(state&&this.pointBasis);if(!p.visible)return;
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
-    for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
+    syncPhysicalSky(u,state);
+     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
   setIndirectLight(input){this.indirectLight=prepareIndirectLight(input);if(this.indirectUniforms)syncIndirect(this.indirectUniforms,this.indirectLight);}
   setSkyRadiance(input){

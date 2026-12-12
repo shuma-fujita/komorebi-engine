@@ -1,3 +1,4 @@
+import {PHYSICAL_SKY_GLSL,physicalSkyKeys} from './PhysicalSky.js';
 import {SKY_OCCLUSION_GLSL,occlusionKeys,skyOcclusionState} from './SkyOcclusion.js';
 import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
 // Appearance mapping, not stellar physics. One immutable vertex per source.
@@ -23,7 +24,7 @@ export const POINT_VERTEX=`
  uniform vec3 uDistantX,uDistantY,uDistantZ;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp,uAtmosphereSun;
  uniform float uPointScale;
- uniform float uStarGain;
+ uniform float uStarGain,uPhysicalStarMode;
  varying mediump vec3 vDirection,vSourceColor;
  varying mediump float vStrength;
  ${ATMOSPHERE_MODEL_GLSL}
@@ -37,9 +38,9 @@ export const POINT_VERTEX=`
   vec3 scatter=solarScatteredRadiance(d,uAtmosphereSun);
   float brightness=max(scatter.r,max(scatter.g,scatter.b));
   float contrast=1.0-smoothstep(0.001,0.045,brightness);
-  if(contrast<=0.0){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
+  if(contrast<=0.0 && uPhysicalStarMode<0.5){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
   float transmission=exp(-0.16/(0.12+max(d.y,0.0)));
-  vStrength=min(1.0,0.55*sqrt(aFlux))*contrast*transmission*uStarGain;
+  vStrength=min(1.0,0.55*sqrt(aFlux))*(uPhysicalStarMode>0.5?1.0:contrast*transmission)*uStarGain;
   gl_PointSize=clamp((1.25+2.0*pow(aFlux,0.25))*uPointScale,1.0,12.0);
   gl_Position=vec4(dot(d,uSkyRight)/dot(uSkyRight,uSkyRight),dot(d,uSkyUp)/dot(uSkyUp,uSkyUp),depth,depth);
  }
@@ -53,6 +54,7 @@ export const POINT_FRAGMENT=`
  uniform vec2 uSkyViewport;
  ${ATMOSPHERE_MODEL_GLSL}
  ${SKY_OCCLUSION_GLSL}
+ ${PHYSICAL_SKY_GLSL}
  void main(){
   float r=length(gl_PointCoord*2.0-1.0);
   if(r>=1.0||vStrength<=0.0)discard;
@@ -60,11 +62,13 @@ export const POINT_FRAGMENT=`
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   if(skyOccluded(view))discard;
-  vec3 base=skyRadiance(view,uAtmosphereSun);
-  gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile),1.0);
+  vec3 base=uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,uAtmosphereSun);
+  float brightness=max(base.r,max(base.g,base.b));
+  float contrast=uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
+  gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*vStrength*profile*contrast),1.0);
  }
 `;
-export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain',...occlusionKeys];
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uPhysicalStarMode',...occlusionKeys,...physicalSkyKeys];
 export function pointState(state,basis,scale,gain=1){
- return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uSkyViewport:state.viewport};
+ return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uPhysicalStarMode:state.physicalSky?1:0,uSkyViewport:state.viewport};
 }
