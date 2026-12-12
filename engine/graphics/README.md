@@ -18,3 +18,5 @@
 - `SpectralColor.js`: Wyman et al. (2013) https://jcgt.org/published/0002/02/01/ のCIE 1931近似で波長別光をXYZへ積分する重みを事前生成し、線形sRGBへ変換する。既定440–680nm・24中点サンプル。負のRGBのクリップは明示的な表示操作。露出・白色順応・トーンマッピングは別契約。
 
 - `SpectralTransmission.js`: 利用側が供給する積算密度テーブル・入射スペクトル・消散係数を分光積分し、露出・距離減衰を含まない線形RGBのRGBA32Fテクスチャへ変換する。角度×高度の配置、NEARESTと4点手動補間のGLSL参照関数を提供。遮蔽は球形近似の幾何で分離し、負RGBは補間後にクリップ。スペクトルごとに生成する。実GPUへのアップロード・能力検出・受光位置の変換・描画接続は未実装。補間は光学厚ではなくRGBに対する近似。
+
+- `LightTransfer.js`: mesh A/B の任意API `setLightTransfer({table,vacuumRgb})` / `setLightTransfer(null)`。入射スペクトルの真空RGBに対する透過RGB比をfloatテクスチャ化し、既存の楕円体座標・遮蔽と接続して受光位置ごとに直接光と反射光へ適用する。光源は同じスペクトル形状、照明入力は未減衰の線形RGBを前提とする。相似楕円体を球形LUTへ写像する近似。float texture非対応はエラー、ゲーム接続・実GPU検証・空散乱・間接光は別工程。

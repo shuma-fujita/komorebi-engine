@@ -49,10 +49,12 @@ export function updateLightOcclusionUniforms(uniforms,shape){
  }
 }
 // Lambert direct-light hook: preserve native ambient, material and stencil relight.
-export function patchLambertLightOcclusion(shader,chunk,uniforms){
+export function patchLambertLightOcclusion(shader,chunk,uniforms,transfer=null){
  const pattern=/float\s+dotNL\s*=\s*saturate\s*\(\s*dot\(\s*geometryNormal\s*,\s*directLight\.direction\s*\)\s*\)\s*;/;
  if(!pattern.test(chunk)||!shader.fragmentShader.includes('#include <lights_lambert_pars_fragment>')||!shader.vertexShader.includes('#include <project_vertex>'))throw Error('Unsupported Lambert shader contract');
- Object.assign(shader.uniforms,uniforms);
+ Object.assign(shader.uniforms,uniforms,transfer?.uniforms??{});
+ if(transfer&&!/directLight\.color/.test(chunk))throw Error('Unsupported Lambert color contract');
+ if(transfer)chunk=chunk.replace(/directLight\.color/g,'(directLight.color * bodyLightTransfer(vLightWorldPosition, directLight.direction * mat3(viewMatrix)))');
  shader.vertexShader='varying highp vec3 vLightWorldPosition;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvLightWorldPosition=(modelMatrix*vec4(transformed,1.0)).xyz;');
- shader.fragmentShader='varying highp vec3 vLightWorldPosition;\n'+LIGHT_OCCLUSION_GLSL+'\n'+shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',chunk.replace(pattern,m=>m+'\ndotNL *= bodyLightVisibility(vLightWorldPosition, directLight.direction * mat3(viewMatrix));'));
+ shader.fragmentShader='varying highp vec3 vLightWorldPosition;\n'+LIGHT_OCCLUSION_GLSL+'\n'+(transfer?.glsl??'')+'\n'+shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>',chunk.replace(pattern,m=>m+'\ndotNL *= bodyLightVisibility(vLightWorldPosition, directLight.direction * mat3(viewMatrix));'));
 }

@@ -1,3 +1,4 @@
+import {LIGHT_TRANSFER_GLSL,prepareLightTransfer,createRawTransfer,transferValues} from './LightTransfer.js';
 import {LIGHT_OCCLUSION_GLSL,lightOcclusionValues} from './LightOcclusion.js';
 import {skyOcclusionState} from './SkyOcclusion.js';
 import {MeshDrawState} from "./MeshDrawState.js";
@@ -104,6 +105,11 @@ export class MeshRendererA {
     for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
+  setLightTransfer(input){
+    const next=prepareLightTransfer(input),texture=next&&this.gl?createRawTransfer(this.gl,next):null;
+    if(this.transferTexture)this.gl.deleteTexture(this.transferTexture);
+    this.lightTransfer=next;this.transferTexture=texture;
+  }
   setLightOccluder(shape){this.lightOcclusion=lightOcclusionValues(shape);}
   setSkyOccluder(shape){this.skyOccluder=shape;}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
@@ -123,6 +129,7 @@ export class MeshRendererA {
     const gl=canvas.getContext("webgl",{antialias:true,alpha:false,depth:true,stencil:true});
     if (!gl) throw new Error("Renderer A: WebGL unavailable");
     this.canvas=canvas; this.gl=gl;
+    if(this.lightTransfer)this.transferTexture=createRawTransfer(gl,this.lightTransfer);
     if(gl.getParameter(gl.STENCIL_BITS)<8)throw new Error("Shadow volume requires 8 stencil bits");
     const vs=`
       attribute vec3 aPosition, aNormal, aColor;
@@ -152,6 +159,7 @@ export class MeshRendererA {
       precision highp float;
       ${this.lightingGLSL}
       ${LIGHT_OCCLUSION_GLSL}
+      ${LIGHT_TRANSFER_GLSL}
       uniform vec2 uShadowEnabled;
       varying vec2 vUV;
       varying vec3 vNormal;
@@ -188,7 +196,8 @@ export class MeshRendererA {
         if(uUseImage){vec4 texel=texture2D(uImage,vUV);base=mix(base,texel.rgb,texel.a);}
         float sun=(1.0-uShadowEnabled.x)*bodyLightVisibility(vLightWorldPosition,uLightDirection);
         float moon=(1.0-uShadowEnabled.y)*bodyLightVisibility(vLightWorldPosition,uReflectedDirection);
-        vec3 lit=base*illumination(vNormal*(gl_FrontFacing?1.0:-1.0),vec2(sun,moon));
+        vec3 n=normalize(vNormal*(gl_FrontFacing?1.0:-1.0));
+        vec3 lit=base*(uAmbientLight+uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection));
         if(uEmissionStrength>0.0){
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
           if(coverage>0.0)lit=emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
@@ -467,6 +476,8 @@ export class MeshRendererA {
     gl.uniformMatrix4fv(this.location.view,false,view);
     this.bindLighting(this.location);
     this.bindBodyLight();
+    for(const [k,v] of Object.entries(transferValues(this.lightTransfer))){const loc=gl.getUniformLocation(this.program,k);if(typeof v==='number')gl.uniform1f(loc,v);else gl.uniform2fv(loc,v);}
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.transferTexture??this.whiteTexture);gl.uniform1i(gl.getUniformLocation(this.program,'uLightTransfer'),2);
     gl.uniform2f(this.location.shadowEnabled,0,0);
     gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.location.image,0);gl.uniform1i(this.location.emissionMask,1);
     const fog=this.renderSettings?.fog;
@@ -544,6 +555,7 @@ export class MeshRendererA {
 
   dispose() {
     if(!this.gl)return;
+    if(this.transferTexture)this.gl.deleteTexture(this.transferTexture);this.transferTexture=null;
     for(const item of this.buffers.values()){
       for(const buffer of Object.values(item.buffers))this.gl.deleteBuffer(buffer);
     }

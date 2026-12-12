@@ -1,3 +1,4 @@
+import {prepareLightTransfer,createNativeTransfer,transferUniforms,syncTransferUniforms,LIGHT_TRANSFER_GLSL} from './LightTransfer.js';
 import {lightOcclusionUniforms,updateLightOcclusionUniforms,patchLambertLightOcclusion} from './LightOcclusion.js';
 import {skyOcclusionState} from './SkyOcclusion.js';
 import {cameraBasis} from "./RenderPose.js";
@@ -98,6 +99,13 @@ export class MeshRendererB {
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
+  setLightTransfer(input){
+    const next=prepareLightTransfer(input);
+    if(next&&this.renderer&&!this.renderer.capabilities.isWebGL2&&!this.renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');
+    const texture=next&&this.THREE?createNativeTransfer(this.THREE,next):null;
+    this.transferTexture?.dispose();this.transferTexture=texture;this.lightTransfer=next;
+    if(this.transferUniforms)syncTransferUniforms(this.transferUniforms,next,texture);
+  }
   setLightOccluder(shape){this.lightOccluder=shape;if(this.bodyLightUniforms)updateLightOcclusionUniforms(this.bodyLightUniforms,shape);}
   setSkyOccluder(shape){this.skyOccluder=shape;}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
@@ -116,6 +124,8 @@ export class MeshRendererB {
     const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js");
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: true });
     this.canvas = canvas; this.THREE = THREE; this.renderer = renderer;
+    if(this.lightTransfer){if(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('OES_texture_float'))throw Error('Float textures unavailable');this.transferTexture=createNativeTransfer(THREE,this.lightTransfer);}
+    this.transferUniforms=transferUniforms(THREE,this.lightTransfer,this.transferTexture);
     renderer.setPixelRatio(Math.max(1,Math.min(this.maxPixelRatio,window.devicePixelRatio||1)));
     renderer.setClearColor(this.renderSettings?.background?.color??0xc0d6c5);
     renderer.autoClear=false;
@@ -346,7 +356,7 @@ export class MeshRendererB {
     // No additional light, geometry, texture or render pass.
     material.onBeforeCompile=shader=>{
       this.bodyLightUniforms??=lightOcclusionUniforms(this.THREE,this.lightOccluder);
-      patchLambertLightOcclusion(shader,this.THREE.ShaderChunk.lights_lambert_pars_fragment,this.bodyLightUniforms);
+      patchLambertLightOcclusion(shader,this.THREE.ShaderChunk.lights_lambert_pars_fragment,this.bodyLightUniforms,{glsl:LIGHT_TRANSFER_GLSL,uniforms:this.transferUniforms});
       if(background){
         shader.uniforms.uInlayBackground={value:background};
         shader.fragmentShader="uniform vec3 uInlayBackground;\n"+shader.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.rgb=mix(uInlayBackground,diffuseColor.rgb,diffuseColor.a);\n diffuseColor.a=1.0;\n#endif");
@@ -529,6 +539,7 @@ export class MeshRendererB {
     this.shadowVolumes?.dispose();this.shadowVolumes=null;
     this.distantTexture?.dispose();this.distantTexture=null;this.distantField=null;
     this.releaseDistantPoints();
+    this.transferTexture?.dispose();this.transferTexture=null;this.transferUniforms=null;
     this.renderer?.dispose();
     if(this.sun){this.scene?.remove(this.sun);this.sun.geometry.dispose();this.sun.material.dispose();this.sun=null;}
     if(this.moon){this.scene?.remove(this.moon);this.moon.geometry.dispose();this.moon.material.dispose();this.moon=null;}
