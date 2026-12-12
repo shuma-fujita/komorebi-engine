@@ -1,3 +1,4 @@
+import {SKY_OCCLUSION_GLSL,occlusionKeys,occlusionUniforms,syncOcclusion,bindOcclusion} from './SkyOcclusion.js';
 import {cameraBasis} from "./RenderPose.js";
 import {DISTANT_SOURCE_GLSL} from './DistantSources.js';
 import {ATMOSPHERE_MODEL_GLSL} from './AtmosphereModel.js';
@@ -15,10 +16,15 @@ export function skyCamera(camera,aspect){
 }
 export const ATMOSPHERE_GLSL=`
  ${ATMOSPHERE_MODEL_GLSL}
+ ${SKY_OCCLUSION_GLSL}
  uniform vec3 uAtmosphereSun;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp;
  uniform vec2 uSkyViewport;
  uniform float uAtmosphereEnabled;
+ bool celestialOccluded(){
+  vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
+  return skyOccluded(normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp));
+ }
  vec3 atmosphereSky(vec3 fallback){
   if(uAtmosphereEnabled<0.5)return fallback;
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
@@ -38,9 +44,10 @@ export const SKY_FRAGMENT=`
  }
 `;
 export function atmosphereLocations(gl,program){
- return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled'].map(k=>[k,gl.getUniformLocation(program,k)]));
+ return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled',...occlusionKeys].map(k=>[k,gl.getUniformLocation(program,k)]));
 }
 export function bindAtmosphere(gl,u,state){
+ bindOcclusion(gl,u,state?.occlusion);
  gl.uniform1f(u.uAtmosphereEnabled,state?1:0);
  if(!state)return;
  gl.uniform3fv(u.uAtmosphereSun,state.sun);
@@ -50,11 +57,12 @@ export function bindAtmosphere(gl,u,state){
  gl.uniform2fv(u.uSkyViewport,state.viewport);
 }
 export function atmosphereUniforms(T){
- return {uAtmosphereSun:{value:new T.Vector3()},uSkyForward:{value:new T.Vector3()},
+ return {...occlusionUniforms(T),uAtmosphereSun:{value:new T.Vector3()},uSkyForward:{value:new T.Vector3()},
  uSkyRight:{value:new T.Vector3()},uSkyUp:{value:new T.Vector3()},
  uSkyViewport:{value:new T.Vector2(1,1)},uAtmosphereEnabled:{value:0}};
 }
 export function syncAtmosphere(u,state){
+ syncOcclusion(u,state?.occlusion);
  u.uAtmosphereEnabled.value=state?1:0;
  if(!state)return;
  u.uAtmosphereSun.value.set(...state.sun);

@@ -23,7 +23,7 @@ export const DISTANT_SOURCE_GLSL=`
  uniform float uDistantEnabled;
  uniform vec3 uDistantX,uDistantY,uDistantZ;
  vec3 distantRadiance(vec3 view,vec3 scattered){
-  if(uDistantEnabled<0.5||view.y<=0.0)return vec3(0.0);
+  if(uDistantEnabled<0.5||skyOccluded(view))return vec3(0.0);
   vec3 d=normalize(vec3(dot(view,uDistantX),dot(view,uDistantY),dot(view,uDistantZ)));
   vec2 uv=vec2(atan(d.z,d.x)/6.28318530718+0.5,asin(clamp(d.y,-1.0,1.0))/3.14159265359+0.5);
   float s=texture2D(uDistantMap,uv).r;

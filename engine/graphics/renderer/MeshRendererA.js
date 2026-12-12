@@ -1,3 +1,4 @@
+import {skyOcclusionState} from './SkyOcclusion.js';
 import {MeshDrawState} from "./MeshDrawState.js";
 import {itemRotation,cameraBasis} from "./RenderPose.js";
 /**
@@ -102,6 +103,7 @@ export class MeshRendererA {
     for(const a of p.attrs)gl.disableVertexAttribArray(a.location);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
+  setSkyOccluder(shape){this.skyOccluder=shape;}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   get lightingGLSL() { return LIGHTING_GLSL; }
   createSurface(positions,uvs){return createSurface(positions,uvs);}
@@ -250,7 +252,7 @@ export class MeshRendererA {
        haloGain:gl.getUniformLocation(program,"uHaloGain"),halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
   }
   drawSun(camera,aspect){
-    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,SUN_HALO);
+    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,SUN_HALO,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     if(!p||!this.sun)return;
     const gl=this.gl,s=this.sun;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
@@ -280,7 +282,7 @@ export class MeshRendererA {
       sky:gl.getUniformLocation(program,"uSky")};
   }
   drawMoon(camera,aspect){
-    const p=projectMoon(camera,aspect,this.moonState);
+    const p=projectMoon(camera,aspect,this.moonState,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     if(!p||!this.moon||!this.sun)return;
     const gl=this.gl,m=this.moon;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
@@ -305,7 +307,7 @@ export class MeshRendererA {
   }
   drawSky(camera,aspect){
     const gl=this.gl,s=this.sky,basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
-    this.atmosphereState=basis?{...basis,sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    this.atmosphereState=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);

@@ -19,9 +19,9 @@ export function createMoon(input){
   throw new TypeError('Invalid moon');
  return Object.freeze({direction:Object.freeze(unit(input.direction)),toSun:Object.freeze(unit(input.toSun)),angularRadius:input.angularRadius});
 }
-export function projectMoon(camera,aspect,moon){
+export function projectMoon(camera,aspect,moon,occlusion=false){
  if(!moon)return null;
- const p=projectCelestial(camera,aspect,moon.direction,Math.tan(moon.angularRadius));
+ const p=projectCelestial(camera,aspect,moon.direction,Math.tan(moon.angularRadius),1,1,occlusion);
  if(!p)return null;
  const cameraRight=cameraBasis(camera).right;
  // The displayed sphere normal faces the observer at the disc center.
@@ -37,7 +37,7 @@ export const MOON_FRAGMENT=`
  uniform vec3 uHorizon,uSun,uSky;
  ${ATMOSPHERE_GLSL}
  void main(){
-  if(dot(uHorizon.xy,vCorner)+uHorizon.z<0.0)discard;
+  if(uOcclusionEnabled>0.5?celestialOccluded():dot(uHorizon.xy,vCorner)+uHorizon.z<0.0)discard;
   float r2=dot(vCorner,vCorner);
   if(r2>1.0)discard;
   vec3 normal=vec3(vCorner,sqrt(max(0.0,1.0-r2)));

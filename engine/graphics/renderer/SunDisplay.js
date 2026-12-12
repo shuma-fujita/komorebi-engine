@@ -15,11 +15,11 @@ export const SUN_HALO=4.2;
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=a=>{const m=Math.hypot(...a);return m>1e-9?a.map(v=>v/m):null;};
-export function projectSun(camera,aspect,light,halo=1){
- if(sunDiscBelowHorizon(light.direction))return null;
- return projectCelestial(camera,aspect,light.direction,radius,halo,halo===SUN_HALO?CORE_EDGE:1);
+export function projectSun(camera,aspect,light,halo=1,occlusion=false){
+ if(!occlusion&&sunDiscBelowHorizon(light.direction))return null;
+ return projectCelestial(camera,aspect,light.direction,radius,halo,halo===SUN_HALO?CORE_EDGE:1,occlusion);
 }
-export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=1){
+export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=1,occlusion=false){
  if(!(aspect>0))return null;
  const forward=unit(camera.target.map((v,i)=>v-camera.eye[i]));
  if(!forward)return null;
@@ -33,8 +33,8 @@ export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=
  // World-space ray elevation across the projected quad (not screen Y).
  const horizon=[radius*halo*right[1],radius*halo*up[1],direction[1]];
  const span=Math.hypot(horizon[0],horizon[1])/halo;
- if(horizon[2]+span*coreEdge<=0)return null;
- const visible=span>0?Math.max(0,Math.min(1,(horizon[2]+span*coreEdge)/(2*span*coreEdge))):1;
+ if(!occlusion&&horizon[2]+span*coreEdge<=0)return null;
+ const visible=occlusion?1:span>0?Math.max(0,Math.min(1,(horizon[2]+span*coreEdge)/(2*span*coreEdge))):1;
  return {center,size,horizon,visible};
 }
 const HORIZON_GLSL=`
@@ -57,7 +57,7 @@ export const SUN_FRAGMENT=`
  ${ATMOSPHERE_GLSL}
  ${HORIZON_GLSL}
  void main(){
-  if(belowHorizon())discard;
+  if(uOcclusionEnabled>0.5?celestialOccluded():belowHorizon())discard;
   float r=length(vCorner);
   if(r>1.0)discard;
   float core=1.0-smoothstep(.86/uHalo,${CORE_EDGE}/uHalo,r);

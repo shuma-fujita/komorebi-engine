@@ -1,3 +1,4 @@
+import {skyOcclusionState} from './SkyOcclusion.js';
 import {cameraBasis} from "./RenderPose.js";
 /**
  * Renderer B / mesh profile. Three.js-backed, game-independent.
@@ -77,7 +78,7 @@ export class MeshRendererB {
         geometry.setAttribute('position',new T.BufferAttribute(packed.positions,3));
         geometry.setAttribute('aSourceColor',new T.BufferAttribute(packed.colors,3));
         geometry.setAttribute('aFlux',new T.BufferAttribute(packed.flux,1));
-        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uPointScale'||k==='uStarGain')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
+        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uPointScale'||k==='uStarGain'||k==='uOcclusionEnabled'||k==='uOcclusionResidual')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
         const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
         const mesh=new T.Points(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=-100000.75;mesh.visible=false;
         this.scene.add(mesh);this.distantPoints=mesh;
@@ -96,6 +97,7 @@ export class MeshRendererB {
     const u=p.material.uniforms,scale=state.viewport[1]/Math.max(1,this.canvas.clientHeight||state.viewport[1]);
     for(const [k,v] of Object.entries(pointState(state,this.pointBasis,scale,this.starGain))){if(typeof v==='number')u[k].value=v;else u[k].value.set(...v);}
   }
+  setSkyOccluder(shape){this.skyOccluder=shape;}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   createSurface(positions,uvs){return createSurface(positions,uvs);}
   surfaceItem(geometry,color,texture,emission=null){return surfaceItem(geometry,color,texture,emission);}
@@ -156,7 +158,7 @@ export class MeshRendererB {
   }
   updateSun(camera){
     if(!this.sun)return;
-    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,this.camera.aspect,this.lighting.directional,SUN_HALO);
+    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,this.camera.aspect,this.lighting.directional,SUN_HALO,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     this.sun.visible=Boolean(p);
     if(p){
       this.sun.material.uniforms.uCenter.value.set(...p.center);
@@ -185,7 +187,7 @@ export class MeshRendererB {
   }
   updateMoon(camera){
     if(!this.moon)return;
-    const p=projectMoon(camera,this.camera.aspect,this.moonState);
+    const p=projectMoon(camera,this.camera.aspect,this.moonState,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     this.moon.visible=Boolean(p);
     if(p){
       const u=this.moon.material.uniforms;
@@ -209,7 +211,7 @@ export class MeshRendererB {
     if(!this.sky)return;
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
-    const state=basis?{...basis,sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    const state=basis?{...basis,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     this.sky.visible=Boolean(state);this.syncDistantPoints(state);
     for(const mesh of [this.sky,this.sun,this.moon,...(this.skyGuide?.meshes??[])])if(mesh)syncAtmosphere(mesh.material.uniforms,state);
   }
