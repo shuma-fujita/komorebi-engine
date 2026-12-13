@@ -66,7 +66,7 @@ export const ATMOSPHERE_MODEL_GLSL=`
  vec3 skyRadiance(vec3 view,vec3 sun){
   return solarScatteredRadiance(view,sun);
  }
- uniform float uEnableLegacySkyPale;
+ uniform mediump float uEnableLegacySkyPale;
  vec3 skyDisplayRgb(vec3 radiance){
   float peak=max(0.0,max(radiance.r,max(radiance.g,radiance.b)));
   float excess=max(0.0,peak-${f(q.knee)});
