@@ -43,11 +43,7 @@ export function sampleSkyRadiance(t,d){
  const at=(x,y,k)=>t.data[(y*t.width+(x%t.width))*4+k];
  return [0,1,2].map(k=>Math.max(0,((1-b)*((1-a)*at(i,j,k)+a*at(i+1,j,k))+b*((1-a)*at(i,j+1,k)+a*at(i+1,j+1,k)))*t.exposure));
 }
-export const PHYSICAL_SKY_GLSL=`
- uniform highp float uPhysicalSkyEnabled,uPhysicalSkyExposure;
- uniform highp vec2 uPhysicalSkySize;
- uniform highp vec3 uPhysicalSkyX,uPhysicalSkyY,uPhysicalSkyZ;
- uniform sampler2D uPhysicalSkyMap;
+export const HUMAN_LIGHT_DISPLAY_GLSL=`
  uniform highp float uHumanSkyEnabled,uHumanSkyScale,uHumanSkyCone;
  uniform highp vec3 uHumanSkyFactors;
  highp float humanSkySrgb(highp float x){return x<=.0031308?12.92*x:1.055*pow(x,1./2.4)-.055;}
@@ -62,6 +58,13 @@ export const PHYSICAL_SKY_GLSL=`
   z=clamp(mix(vec3(mapped),z,sat),0.,1.);
   return vec3(humanSkySrgb(z.r),humanSkySrgb(z.g),humanSkySrgb(z.b));
  }
+`;
+export const PHYSICAL_SKY_GLSL=`
+ uniform highp float uPhysicalSkyEnabled,uPhysicalSkyExposure;
+ uniform highp vec2 uPhysicalSkySize;
+ uniform highp vec3 uPhysicalSkyX,uPhysicalSkyY,uPhysicalSkyZ;
+ uniform sampler2D uPhysicalSkyMap;
+ ${HUMAN_LIGHT_DISPLAY_GLSL}
  highp vec3 physicalSkyRadiance(highp vec3 d){
   highp vec3 local=vec3(dot(d,uPhysicalSkyX),dot(d,uPhysicalSkyY),dot(d,uPhysicalSkyZ));
   highp float phi=length(local.xz)>0.000001?atan(local.z,local.x):0.0;

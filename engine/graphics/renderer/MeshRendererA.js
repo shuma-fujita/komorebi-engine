@@ -1,7 +1,7 @@
 import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment,createMeshHdrA} from "./MeshHdrA.js";
 import {prepareDiscRadiance,discLocations,bindDisc} from './DiscRadiance.js';
 import {bindSkyTransfer} from './LightTransfer.js';
-import {bindPhysicalSky} from './PhysicalSky.js';
+import {bindPhysicalSky,skyRadianceValues,HUMAN_LIGHT_DISPLAY_GLSL} from './PhysicalSky.js';
 import {prepareIndirectLight,INDIRECT_LIGHT_GLSL,indirectLocations,bindIndirect} from './IndirectLight.js';
 import {prepareSkyRadiance,rawSkyTexture} from './PhysicalSky.js';
 import {LIGHT_TRANSFER_GLSL,prepareLightTransfer,createRawTransfer,transferValues} from './LightTransfer.js';
@@ -197,6 +197,7 @@ export class MeshRendererA {
       ${LIGHT_OCCLUSION_GLSL}
       ${LIGHT_TRANSFER_GLSL}
       ${INDIRECT_LIGHT_GLSL}
+      ${HUMAN_LIGHT_DISPLAY_GLSL}
       uniform vec2 uShadowEnabled;
       varying vec2 vUV;
       varying vec3 vNormal;
@@ -236,8 +237,15 @@ export class MeshRendererA {
         float moon=(1.0-uShadowEnabled.y)*bodyLightVisibility(vLightWorldPosition,uReflectedDirection);
         vec3 n=normalize(vNormal*(gl_FrontFacing?1.0:-1.0));
         vec3 direct=uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection);
+        bool human=!uHdrObserver&&uHumanSkyEnabled>0.5;
         if(uHdrObserver)base=emissionSrgbToLinear(base);
         vec3 lit=base*(uAmbientLight+indirectDiffuse(n)+direct*(uHdrObserver?0.3183098861837907:1.0));
+        if(human){
+          // Input colors use the existing sRGB material convention; keep base
+          // unchanged for the existing emission tint path below.
+          vec3 reflectance=emissionSrgbToLinear(clamp(base,0.,1.));
+          lit=humanSkyDisplay(reflectance*(uAmbientLight+indirectDiffuse(n)+direct*0.3183098861837907));
+        }
         if(uEmissionStrength>0.0){
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
           if(coverage>0.0)lit=uHdrObserver?addSurfaceEmission(lit,base,uEmissionTint,uEmissionStrength,coverage):emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
@@ -280,6 +288,7 @@ export class MeshRendererA {
       offset:gl.getUniformLocation(p,"uOffset"),
       rotation:gl.getUniformLocation(p,"uRotation"),
       hdrObserver:gl.getUniformLocation(p,"uHdrObserver"),
+      humanSky:Object.fromEntries(["uHumanSkyEnabled","uHumanSkyScale","uHumanSkyCone","uHumanSkyFactors"].map(k=>[k,gl.getUniformLocation(p,k)])),
       opacity:gl.getUniformLocation(p,"uOpacity")
     };
     gl.enable(gl.BLEND);
@@ -539,6 +548,10 @@ export class MeshRendererA {
     gl.uniformMatrix4fv(this.location.view,false,view);
     this.bindLighting(this.location);
     gl.uniform1i(this.location.hdrObserver,this.hdrObserver?1:0);
+    const human=skyRadianceValues(this.hdrObserver?null:this.physicalSky);
+    for(const [k,loc] of Object.entries(this.location.humanSky)){
+      const v=human[k];if(typeof v==="number")gl.uniform1f(loc,v);else gl.uniform3fv(loc,v);
+    }
     this.bindBodyLight();
     bindIndirect(gl,this.indirectLocations,this.indirectLight);
     for(const [k,v] of Object.entries(transferValues(this.lightTransfer))){const loc=gl.getUniformLocation(this.program,k);if(typeof v==='number')gl.uniform1f(loc,v);else gl.uniform2fv(loc,v);}
