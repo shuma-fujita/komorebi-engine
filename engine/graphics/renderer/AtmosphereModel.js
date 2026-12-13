@@ -72,7 +72,7 @@ export const ATMOSPHERE_MODEL_GLSL=`
   float excess=max(0.0,peak-${f(q.knee)});
   float mapped=min(peak,${f(q.knee)})+${f(q.shoulder)}*excess/(${f(q.shoulder)}+excess);
   float scale=peak>0.0?mapped/peak:1.0;
-  float pale=(1.0-uDisableSkyPale)*${f(q.pale)}*clamp((peak-${f(q.paleLow)})/(${f(q.paleRise)}-${f(q.paleLow)}),0.0,1.0)*(1.0-smoothstep(${f(q.paleFadeStart)},${f(q.paleFadeEnd)},peak));
+  float pale=uEnableLegacySkyPale*${f(q.pale)}*clamp((peak-${f(q.paleLow)})/(${f(q.paleRise)}-${f(q.paleLow)}),0.0,1.0)*(1.0-smoothstep(${f(q.paleFadeStart)},${f(q.paleFadeEnd)},peak));
   return mix(sqrt(clamp(radiance*scale,0.0,1.0)),vec3(1.0),pale);
  }
 `;
