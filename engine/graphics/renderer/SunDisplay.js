@@ -3,7 +3,10 @@ import {cameraBasis} from "./RenderPose.js";
 import {ATMOSPHERE_GLSL} from './Atmosphere.js';
 // A directional sun is projected at infinity, independent of camera translation.
 // The disc is deliberately enlarged for readability.
-const radius=Math.tan(.85*Math.PI/180);
+export const DEFAULT_SUN_RADIUS_DEG=.85;
+export const REAL_SUN_RADIUS_DEG=.266;
+export function sunRadiusDegrees(value){if(!Number.isFinite(value)||value<=0||value>5)throw new RangeError('Invalid solar disc radius');return value;}
+const radius=Math.tan(DEFAULT_SUN_RADIUS_DEG*Math.PI/180);
 // The visible disc extends to the outer edge of the core, not its halo.
 // Geometric upper-limb visibility is independent of camera and occlusion.
 const CORE_EDGE=1.02;
@@ -19,9 +22,10 @@ export function sunHaloProfile(r,halo,gain,scale){const smooth=(a,b,x)=>{const t
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=a=>{const m=Math.hypot(...a);return m>1e-9?a.map(v=>v/m):null;};
-export function projectSun(camera,aspect,light,halo=1,occlusion=false){
- if(!occlusion&&sunDiscBelowHorizon(light.direction))return null;
- return projectCelestial(camera,aspect,light.direction,radius,halo,CORE_EDGE,occlusion);
+export function projectSun(camera,aspect,light,halo=1,occlusion=false,radiusDeg=DEFAULT_SUN_RADIUS_DEG){
+ const discRadius=Math.tan(sunRadiusDegrees(radiusDeg)*Math.PI/180);
+ if(!occlusion&&Math.asin(Math.max(-1,Math.min(1,light.direction[1])))+Math.atan(discRadius*CORE_EDGE)<=0)return null;
+ return projectCelestial(camera,aspect,light.direction,discRadius,halo,CORE_EDGE,occlusion);
 }
 export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=1,occlusion=false){
  if(!(aspect>0))return null;

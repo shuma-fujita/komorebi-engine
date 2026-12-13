@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {projectSun,DEFAULT_SUN_RADIUS_DEG,REAL_SUN_RADIUS_DEG} from '../renderer/SunDisplay.js';
+test('comparison uses independent solar angular radius',()=>{const camera={eye:[0,0,0],target:[0,0,-1],fovDegrees:60},light={direction:[0,0,-1]};const a=projectSun(camera,1,light,4.2,true,DEFAULT_SUN_RADIUS_DEG),b=projectSun(camera,1,light,4.2,true,REAL_SUN_RADIUS_DEG);assert.deepEqual(a.center,b.center);assert.ok(Math.abs(b.size[0]/a.size[0]-Math.tan(.266*Math.PI/180)/Math.tan(.85*Math.PI/180))<1e-10);});
