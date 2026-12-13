@@ -13,12 +13,15 @@ export function sunDiscBelowHorizon(direction){
 }
 // Shared visual style for both rendering backends.
 export const SUN_HALO=4.2;
+export function sunHaloRadius(value){if(!Number.isFinite(value)||value<1||value>8)throw new RangeError('Invalid solar halo radius');return value;}
+export function sunHaloProfile(r,halo,gain,scale){const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};return {core:1-smooth(.86/halo,CORE_EDGE/halo,r),glow:Math.min(.95,Math.min(.72,.48*(1-smooth(.65/halo,2/halo,r))+.38*(1-smooth(0,1,r)))*gain*scale)};}
+
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=a=>{const m=Math.hypot(...a);return m>1e-9?a.map(v=>v/m):null;};
 export function projectSun(camera,aspect,light,halo=1,occlusion=false){
  if(!occlusion&&sunDiscBelowHorizon(light.direction))return null;
- return projectCelestial(camera,aspect,light.direction,radius,halo,halo===SUN_HALO?CORE_EDGE:1,occlusion);
+ return projectCelestial(camera,aspect,light.direction,radius,halo,CORE_EDGE,occlusion);
 }
 export function projectCelestial(camera,aspect,direction,radius,halo=1,coreEdge=1,occlusion=false){
  if(!(aspect>0))return null;

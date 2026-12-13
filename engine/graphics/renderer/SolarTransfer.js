@@ -24,7 +24,11 @@ export function solarDisplay(camera,shape,direction){
  const scaled=p.map((v,i)=>v/radii[i]),r=Math.hypot(...scaled);
  const ray=origin.map((_,i)=>axes.reduce((s,a,j)=>s+a[i]*direction[j],0)/radii[i]);
  const mu=scaled.reduce((s,v,i)=>s+v*ray[i],0)/(r*Math.hypot(...ray));
- const rgb=sampleSolarTransfer(Math.max(0,(r-1)*meta.radiusM),mu);
+ return solarDisplayAt(Math.max(0,(r-1)*meta.radiusM),mu);
+}
+export function solarDisplayAt(heightM,mu){
+ const rgb=sampleSolarTransfer(heightM,mu),relativeY=clamp(Y(rgb)/Y(meta.vacuumRgb));
  const color=skyDisplayRgb(rgb.map(v=>v*.003));
- return {rgb:color,halo:color,gain:Math.sqrt(clamp(Y(rgb)/Y(meta.vacuumRgb)))};
+ const horizon=-Math.acos(meta.radiusM/(meta.radiusM+heightM));
+ return {rgb:color,halo:color,gain:Math.sqrt(relativeY),relativeY,heightM,angleDeg:Math.asin(Math.max(-1,Math.min(1,mu)))*180/Math.PI,horizonDeg:horizon*180/Math.PI};
 }

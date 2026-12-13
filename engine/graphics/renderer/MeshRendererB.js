@@ -18,7 +18,7 @@ import { createRenderSettings } from "./RenderSettings.js";
 import { ShadowVolumePass } from "./ShadowVolume.js";
 import { createLighting, DEFAULT_LIGHTING } from "./LightingSettings.js";
 import { createSceneLights, syncSceneLights, litMaterial } from "./LightingBackend.js";
-import { sunDiscBelowHorizon, projectSun, skyRgb, SUN_HALO, SUN_FRAGMENT } from "./SunDisplay.js";
+import { sunDiscBelowHorizon, projectSun, skyRgb, SUN_HALO, SUN_FRAGMENT, sunHaloRadius } from "./SunDisplay.js";
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
@@ -33,7 +33,7 @@ export class MeshRendererB {
     this.maxPixelRatio = maxPixelRatio;
     this.renderSettings = settings === null ? null : createRenderSettings(settings);
     this.lighting = DEFAULT_LIGHTING;
-    this.sunHaloGain=1;this.starGain=1;
+    this.sunHaloGain=1;this.sunHaloRadius=SUN_HALO;this.starGain=1;
     this.nightEmissionEnabled=false;
     this.sceneLights = null;
     this.shadowVolumes=null;
@@ -98,6 +98,8 @@ export class MeshRendererB {
     if(basis){u.uDistantX.value.set(...basis[0]);u.uDistantY.value.set(...basis[1]);u.uDistantZ.value.set(...basis[2]);}
   }
   setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
+  setSunHaloRadius(value){this.sunHaloRadius=sunHaloRadius(value);}
+  getSolarDisplay(camera){return solarDisplay(camera,this.skyOccluder,this.lighting.directional.direction);}
   setStarGain(value){this.starGain=displayGain(value);}
   setDistantPoints(stars,basis){
     const T=this.THREE;
@@ -212,7 +214,7 @@ export class MeshRendererB {
   }
   updateSun(camera){
     if(!this.sun)return;
-    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,this.camera.aspect,this.lighting.directional,SUN_HALO,Boolean(this.skyOccluder&&this.atmosphereEnabled));
+    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,this.camera.aspect,this.lighting.directional,this.sunHaloRadius,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     this.sun.visible=Boolean(p);
     if(p){
       this.sun.material.uniforms.uCenter.value.set(...p.center);
@@ -224,6 +226,7 @@ export class MeshRendererB {
        this.sun.material.uniforms.uSolarHaloColor.value.set(...solar.halo);
        this.sun.material.uniforms.uSolarHaloScale.value=solar.gain;
        this.sun.material.uniforms.uHaloGain.value=this.sunHaloGain;
+       this.sun.material.uniforms.uHalo.value=this.sunHaloRadius;
     }
   }
 

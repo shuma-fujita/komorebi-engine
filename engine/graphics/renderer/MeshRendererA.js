@@ -19,7 +19,7 @@ import { createRenderSettings } from "./RenderSettings.js";
 import { ShadowVolumePass } from "./ShadowVolume.js";
 import { createLighting, DEFAULT_LIGHTING } from "./LightingSettings.js";
 import { LIGHTING_GLSL, lightingLocations, bindLighting } from "./LightingBackend.js";
-import { sunDiscBelowHorizon, projectSun, SUN_FRAGMENT, skyRgb, SUN_HALO } from "./SunDisplay.js";
+import { sunDiscBelowHorizon, projectSun, SUN_FRAGMENT, skyRgb, SUN_HALO, sunHaloRadius } from "./SunDisplay.js";
 import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
@@ -34,7 +34,7 @@ export class MeshRendererA {
     this.maxPixelRatio = maxPixelRatio;
     this.renderSettings = settings === null ? null : createRenderSettings(settings);
     this.lighting = DEFAULT_LIGHTING;
-    this.sunHaloGain=1;this.starGain=1;
+    this.sunHaloGain=1;this.sunHaloRadius=SUN_HALO;this.starGain=1;
     this.nightEmissionEnabled=false;
     this.canvas = null;
     this.gl = null;
@@ -94,6 +94,8 @@ export class MeshRendererA {
     this.distantBasis=basis;
   }
   setSunHaloGain(value){this.sunHaloGain=displayGain(value);}
+  setSunHaloRadius(value){this.sunHaloRadius=sunHaloRadius(value);}
+  getSolarDisplay(camera){return solarDisplay(camera,this.skyOccluder,this.lighting.directional.direction);}
   setStarGain(value){this.starGain=displayGain(value);}
   setDistantPoints(stars,basis){
     const gl=this.gl;
@@ -331,7 +333,7 @@ export class MeshRendererA {
        solarColor:gl.getUniformLocation(program,"uSolarColor"),solarHaloColor:gl.getUniformLocation(program,"uSolarHaloColor"),solarHaloScale:gl.getUniformLocation(program,"uSolarHaloScale"),haloGain:gl.getUniformLocation(program,"uHaloGain"),halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
   }
   drawSun(camera,aspect){
-    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,SUN_HALO,Boolean(this.skyOccluder&&this.atmosphereEnabled));
+    const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,this.sunHaloRadius,Boolean(this.skyOccluder&&this.atmosphereEnabled));
     if(!p||!this.sun)return;
     const gl=this.gl,s=this.hdrBackground("sun",SUN_FRAGMENT);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
@@ -342,7 +344,7 @@ export class MeshRendererA {
      gl.uniform3fv(s.horizon,p.horizon);gl.uniform1f(s.visible,p.visible);
     const solar=solarDisplay(camera,this.skyOccluder,this.lighting.directional.direction);
     gl.uniform3fv(s.solarColor,solar.rgb);gl.uniform3fv(s.solarHaloColor,solar.halo);gl.uniform1f(s.solarHaloScale,solar.gain);
-    gl.uniform1f(s.haloGain,this.sunHaloGain);gl.uniform1f(s.halo,SUN_HALO);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
+    gl.uniform1f(s.haloGain,this.sunHaloGain);gl.uniform1f(s.halo,this.sunHaloRadius);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
     gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(this.performanceSample){this.performanceSample.backgroundDraws++;this.performanceSample.drawVertices+=4;}
