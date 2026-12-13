@@ -34,6 +34,25 @@ export function fusedSkyRadiance(data,solar,view,azimuth){
 }
 export function fusedSkyDisplay(data,solar,view,azimuth){return skyDisplayRgb(fusedSkyRadiance(data,solar,view,azimuth));}
 
+// Experimental isotropic diffuse light: cosine-weighted upper hemisphere
+// mean of the same relative linear radiance used by the sky. Not calibrated
+// irradiance, no ground bounce, lunar scattering or per-normal anisotropy.
+// Evaluate only when solar state changes, not per pixel or frame.
+export function skyFusionAmbient(data,sun){
+ const solar=Math.asin(clamp(sun[1],-1,1))/rad,rgb=[0,0,0];
+ const rings=6,sectors=12;
+ // Uniform samples in sin(elevation)^2 give normalized cosine weights.
+ for(let j=0;j<rings;j++){
+  const view=Math.asin(Math.sqrt((j+.5)/rings))/rad;
+  for(let i=0;i<sectors;i++){
+   const azimuth=(i+.5)*180/sectors,v=fusedSkyRadiance(data,solar,view,azimuth);
+   for(let c=0;c<3;c++)rgb[c]+=v[c]/(rings*sectors);
+  }
+ }
+ const peak=Math.max(...rgb);
+ return {linearRgb:peak>0?rgb.map(v=>v/peak):[0,0,0],intensity:Math.min(16,peak)};
+}
+
 export function skyFusionFrame(data,sun){
  const solar=Math.asin(clamp(sun[1],-1,1))/rad;
  if(!data||solar>=15)return null;
