@@ -67,7 +67,7 @@ export const HUMAN_LIGHT_DISPLAY_GLSL=`
   highp vec3 x=max(vec3(0.),mix(vec3(l),rgb,uHumanSkyCone)*uHumanSkyFactors*uHumanSkyScale);
   // Common peak shoulder: preserve linear RGB ratios without lifting dark values.
   highp float peak=max(x.r,max(x.g,x.b));
-  highp vec3 z=x/(1.+peak);
+  highp vec3 z=x/(1.+.75*peak);
   return vec3(humanSkySrgb(z.r),humanSkySrgb(z.g),humanSkySrgb(z.b));
  }
 `;
