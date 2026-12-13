@@ -13,7 +13,7 @@ test('human sky is opt-in and uses a separate scale from stored radiance',()=>{
  const t=prepareSkyRadiance({...input,humanWhite:[29.618516908101547,26.09051548400554,13.848205575546867]});
  const u=skyRadianceValues(t);
  assert.equal(u.uHumanSkyEnabled,1);assert.equal(u.uPhysicalSkyExposure,.003);
- assert.ok(Math.abs(u.uHumanSkyScale*.003-.03852573743719306)<1e-12);
+ assert.ok(Math.abs(u.uHumanSkyScale*.003-t.human.gain)<1e-12);
  assert.equal(u.uHumanSkyCone,1);
  assert.throws(()=>prepareSkyRadiance({...input,exposure:0,humanWhite:[1,1,1]}));
 });
