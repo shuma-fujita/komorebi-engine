@@ -25,3 +25,18 @@ test('vacuum is black and both backends accept optional physical sky',async()=>{
   r.setSkyRadiance(null);assert.equal(r.physicalSky,null);
  }
 });
+
+test('split sky never mixes radiance across a supplied geometric boundary',()=>{
+ for(const h of [0,-.003,-.017]){
+  const table=bakeSkyRadiance({integrator,width:8,height:32,horizonMu:h,spectrumForDirection:d=>()=>d[1]<h?0:2e8});
+  const t=prepareSkyRadiance({table,exposure:1});
+  const dir=y=>[Math.sqrt(1-y*y),y,0];
+  for(const delta of [1e-7,.001,.02]){
+   assert.deepEqual(sampleSkyRadiance(t,dir(h-delta)),[0,0,0]);
+   assert.ok(sampleSkyRadiance(t,dir(h+delta))[1]>0);
+  }
+  assert.ok(sampleSkyRadiance(t,dir(h))[1]>0);
+  assert.equal(table.byteLength,8*32*16);
+ }
+ assert.throws(()=>bakeSkyRadiance({integrator,width:8,height:3,horizonMu:0,spectrumForDirection:()=>spectrum}));
+});

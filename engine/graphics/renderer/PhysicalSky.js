@@ -10,12 +10,23 @@ function validateBasis(b){
  for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(Math.abs(dot(b[i],b[j])-(i===j?1:0))>1e-6)throw new RangeError('Sky basis must be orthonormal');
  return b.map(v=>Object.freeze([...v]));
 }
-export function bakeSkyRadiance({integrator,spectrumForDirection,basis=[[1,0,0],[0,1,0],[0,0,1]],width=64,height=32}){
+// Optional caller-supplied geometric boundary in local direction cosine.
+function validateHorizon(h,height){
+ if(h!==null&&(!Number.isFinite(h)||h<=-1||h>=1||height<4||height%2!==0))throw new RangeError('Invalid split sky boundary');
+ return h;
+}
+export function bakeSkyRadiance({integrator,spectrumForDirection,basis=[[1,0,0],[0,1,0],[0,0,1]],width=64,height=32,horizonMu=null}){
  const axes=validateBasis(basis);
  if(![width,height].every(v=>Number.isInteger(v)&&v>=2&&v<=512))throw new RangeError('Invalid sky dimensions');
+ validateHorizon(horizonMu,height);
+ const half=height/2,edge=half-1;
  const data=new Float32Array(width*height*4);
  for(let j=0;j<height;j++){
-  const mu=-1+2*j/(height-1),r=Math.sqrt(Math.max(0,1-mu*mu));
+  // Separate one-sided limits: never interpolate through the solid limb.
+  const mu=horizonMu===null?-1+2*j/(height-1):j<half?
+   horizonMu-(1+horizonMu)*((edge-j)/edge)**2-(j===edge?Math.min(1e-9,(1+horizonMu)*.5):0):
+   horizonMu+(1-horizonMu)*((j-half)/edge)**2+(j===half?Math.min(1e-9,(1-horizonMu)*.5):0);
+  const r=Math.sqrt(Math.max(0,1-mu*mu));
   for(let i=0;i<width;i++){
    const phi=2*Math.PI*i/width,local=[r*Math.cos(phi),mu,r*Math.sin(phi)];
    const d=axes[0].map((_,k)=>axes.reduce((s,a,l)=>s+a[k]*local[l],0));
@@ -24,22 +35,25 @@ export function bakeSkyRadiance({integrator,spectrumForDirection,basis=[[1,0,0],
   }
  }
  if(!data.every(Number.isFinite))throw new RangeError('Invalid sky radiance');
- return Object.freeze({width,height,basis:Object.freeze(axes),byteLength:data.byteLength,copyData:()=>data.slice()});
+ return Object.freeze({width,height,basis:Object.freeze(axes),horizonMu,byteLength:data.byteLength,copyData:()=>data.slice()});
 }
 export function prepareSkyRadiance(input){
  if(input==null)return null;
  const {table,exposure}=input,{width,height}=table,basis=validateBasis(table.basis);
  if(![width,height].every(v=>Number.isInteger(v)&&v>=2&&v<=512)||!Number.isFinite(exposure)||exposure<0)throw new RangeError('Invalid sky radiance settings');
+ const horizonMu=validateHorizon(table.horizonMu??null,height);
  const data=table.copyData();
  if(!(data instanceof Float32Array)||data.length!==width*height*4||!data.every(Number.isFinite))throw new RangeError('Invalid sky texture');
  const human=input.humanWhite==null?null:humanLightScale(input.humanWhite);
  if(human&&(!(exposure>0)||!Number.isFinite(Math.fround(human.gain/exposure))||Math.fround(human.gain/exposure)===0))throw new RangeError('Invalid human sky storage scale');
- return {width,height,basis,data,exposure,human};
+ return {width,height,basis,data,exposure,human,horizonMu};
 }
 export function sampleSkyRadiance(t,d){
  const x=dot(d,t.basis[0]),y=Math.max(-1,Math.min(1,dot(d,t.basis[1]))),z=dot(d,t.basis[2]);
- const u=((Math.atan2(z,x)/(2*Math.PI)+1)%1)*t.width,v=(y+1)*.5*(t.height-1);
- const i=Math.floor(u),j=Math.min(t.height-2,Math.floor(v)),a=u-i,b=v-j;
+ const u=((Math.atan2(z,x)/(2*Math.PI)+1)%1)*t.width;
+ const h=t.horizonMu??null,half=t.height/2,edge=half-1,below=h!==null&&y<h;
+ const v=h===null?(y+1)*.5*(t.height-1):below?edge*(1-Math.sqrt(Math.max(0,(h-y)/(1+h)))):half+edge*Math.sqrt(Math.max(0,(y-h)/(1-h)));
+ const i=Math.floor(u),j=Math.min(below?half-2:t.height-2,Math.floor(v)),a=u-i,b=v-j;
  const at=(x,y,k)=>t.data[(y*t.width+(x%t.width))*4+k];
  return [0,1,2].map(k=>Math.max(0,((1-b)*((1-a)*at(i,j,k)+a*at(i+1,j,k))+b*((1-a)*at(i,j+1,k)+a*at(i+1,j+1,k)))*t.exposure));
 }
@@ -61,15 +75,22 @@ export const HUMAN_LIGHT_DISPLAY_GLSL=`
 `;
 export const PHYSICAL_SKY_GLSL=`
  uniform highp float uPhysicalSkyEnabled,uPhysicalSkyExposure;
- uniform highp vec2 uPhysicalSkySize;
+ uniform highp vec2 uPhysicalSkySize,uPhysicalSkyBoundary;
  uniform highp vec3 uPhysicalSkyX,uPhysicalSkyY,uPhysicalSkyZ;
  uniform sampler2D uPhysicalSkyMap;
  ${HUMAN_LIGHT_DISPLAY_GLSL}
  highp vec3 physicalSkyRadiance(highp vec3 d){
   highp vec3 local=vec3(dot(d,uPhysicalSkyX),dot(d,uPhysicalSkyY),dot(d,uPhysicalSkyZ));
   highp float phi=length(local.xz)>0.000001?atan(local.z,local.x):0.0;
-  highp vec2 p=vec2(fract(phi/6.28318530718+1.0)*uPhysicalSkySize.x,clamp(local.y*0.5+0.5,0.0,1.0)*(uPhysicalSkySize.y-1.0));
-  highp vec2 i=vec2(floor(p.x),min(floor(p.y),uPhysicalSkySize.y-2.0)),f=p-i;
+  highp float y=clamp(local.y,-1.0,1.0),h=uPhysicalSkyBoundary.y;
+  highp float halfRows=uPhysicalSkySize.y*.5,edge=halfRows-1.0;
+  highp float row=(y+1.0)*.5*(uPhysicalSkySize.y-1.0),last=uPhysicalSkySize.y-2.0;
+  if(uPhysicalSkyBoundary.x>0.5){
+   if(y<h){row=edge*(1.0-sqrt(max(0.0,(h-y)/(1.0+h))));last=halfRows-2.0;}
+   else row=halfRows+edge*sqrt(max(0.0,(y-h)/(1.0-h)));
+  }
+  highp vec2 p=vec2(fract(phi/6.28318530718+1.0)*uPhysicalSkySize.x,row);
+  highp vec2 i=vec2(floor(p.x),min(floor(p.y),last)),f=p-i;
   highp vec2 uv=(i+0.5)/uPhysicalSkySize;
   highp float nextX=(mod(i.x+1.0,uPhysicalSkySize.x)+0.5)/uPhysicalSkySize.x;
   highp vec3 a=texture2D(uPhysicalSkyMap,uv).rgb,b=texture2D(uPhysicalSkyMap,vec2(nextX,uv.y)).rgb;
@@ -78,7 +99,7 @@ export const PHYSICAL_SKY_GLSL=`
  }
 `;
 export function skyRadianceValues(t){
- return {uHumanSkyEnabled:t?.human?1:0,uHumanSkyScale:t?.human?t.human.gain/t.exposure:1,uHumanSkyCone:t?.human?.cone??1,uHumanSkyFactors:t?.human?.factors??[1,1,1],uPhysicalSkyEnabled:t?1:0,uPhysicalSkyExposure:t?.exposure??1,uPhysicalSkySize:[t?.width??2,t?.height??2],uPhysicalSkyX:t?.basis[0]??[1,0,0],uPhysicalSkyY:t?.basis[1]??[0,1,0],uPhysicalSkyZ:t?.basis[2]??[0,0,1]};
+ return {uHumanSkyEnabled:t?.human?1:0,uHumanSkyScale:t?.human?t.human.gain/t.exposure:1,uHumanSkyCone:t?.human?.cone??1,uHumanSkyFactors:t?.human?.factors??[1,1,1],uPhysicalSkyEnabled:t?1:0,uPhysicalSkyExposure:t?.exposure??1,uPhysicalSkySize:[t?.width??2,t?.height??2],uPhysicalSkyBoundary:[t?.horizonMu!=null?1:0,t?.horizonMu??0],uPhysicalSkyX:t?.basis[0]??[1,0,0],uPhysicalSkyY:t?.basis[1]??[0,1,0],uPhysicalSkyZ:t?.basis[2]??[0,0,1]};
 }
 export const physicalSkyKeys=[...Object.keys(skyRadianceValues(null)),'uPhysicalSkyMap'];
 export function rawSkyTexture(gl,t){
