@@ -151,6 +151,7 @@ export class MeshRendererA {
   }
   setLightOccluder(shape){this.lightOcclusion=lightOcclusionValues(shape);}
   setSkyOccluder(shape){this.skyOccluder=shape;}
+  setRawStarDisplay(enabled){this.rawStarDisplay=Boolean(enabled);}
   setSkyPaleDisabled(disabled){this.disableSkyPale=Boolean(disabled);}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   get lightingGLSL() { return LIGHTING_GLSL; }
@@ -394,7 +395,7 @@ export class MeshRendererA {
   }
   drawSky(camera,aspect){
     const gl=this.gl,s=this.hdrBackground("sky",SKY_FRAGMENT),basis=this.atmosphereEnabled?skyCamera(camera,aspect):null;
-    this.atmosphereState=basis?{...basis,disableSkyPale:this.disableSkyPale,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,fallbackTexture:this.whiteTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    this.atmosphereState=basis?{...basis,rawStarDisplay:this.rawStarDisplay,disableSkyPale:this.disableSkyPale,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,fallbackTexture:this.whiteTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     if(!this.atmosphereState||!s||!this.sun)return;
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.useProgram(s.program);bindAtmosphere(gl,s.atmosphere,this.atmosphereState);

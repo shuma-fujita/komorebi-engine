@@ -27,6 +27,7 @@ export const POINT_VERTEX=`
  uniform vec3 uSkyForward,uSkyRight,uSkyUp,uAtmosphereSun;
  uniform float uPointScale;
  uniform float uStarGain,uPhysicalStarMode;
+ uniform mediump float uRawStarDisplay;
  varying mediump vec3 vDirection,vSourceColor;
  varying mediump float vStrength;
  ${ATMOSPHERE_MODEL_GLSL}
@@ -42,8 +43,8 @@ export const POINT_VERTEX=`
   float contrast=1.0-smoothstep(0.001,0.045,brightness);
   if(contrast<=0.0 && uPhysicalStarMode<0.5){gl_Position=vec4(2.0,2.0,0.0,1.0);return;}
   float transmission=exp(-0.16/(0.12+max(d.y,0.0)));
-  vStrength=min(1.0,0.55*sqrt(aFlux))*(uPhysicalStarMode>0.5?1.0:contrast*transmission)*uStarGain;
-  gl_PointSize=clamp((1.25+2.0*pow(aFlux,0.25))*uPointScale,1.0,12.0);
+  vStrength=min(1.0,0.55*(uRawStarDisplay>0.5?aFlux:sqrt(aFlux)))*(uPhysicalStarMode>0.5?1.0:contrast*transmission)*uStarGain;
+  gl_PointSize=clamp((uRawStarDisplay>0.5?1.0:1.25+2.0*pow(aFlux,0.25))*uPointScale,1.0,12.0);
   gl_Position=vec4(dot(d,uSkyRight)/dot(uSkyRight,uSkyRight),dot(d,uSkyUp)/dot(uSkyUp,uSkyUp),depth,depth);
  }
 `;
@@ -76,7 +77,7 @@ export const POINT_FRAGMENT=`
   gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);
  }
 `;
-export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uPhysicalStarMode','uEnableLegacySkyPale',...occlusionKeys,...physicalSkyKeys,...transferKeys];
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uRawStarDisplay','uPhysicalStarMode','uEnableLegacySkyPale',...occlusionKeys,...physicalSkyKeys,...transferKeys];
 export function pointState(state,basis,scale,gain=1){
- return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uPhysicalStarMode:state.physicalSky?1:0,uEnableLegacySkyPale:state.disableSkyPale===false?1:0,uSkyViewport:state.viewport};
+ return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uRawStarDisplay:state.rawStarDisplay?1:0,uPhysicalStarMode:state.physicalSky?1:0,uEnableLegacySkyPale:state.disableSkyPale===false?1:0,uSkyViewport:state.viewport};
 }

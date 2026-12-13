@@ -111,7 +111,7 @@ export class MeshRendererB {
         geometry.setAttribute('position',new T.BufferAttribute(packed.positions,3));
         geometry.setAttribute('aSourceColor',new T.BufferAttribute(packed.colors,3));
         geometry.setAttribute('aFlux',new T.BufferAttribute(packed.flux,1));
-        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uEnableLegacySkyPale'||k==='uPhysicalStarMode'||k==='uPointScale'||k==='uStarGain'||k==='uOcclusionEnabled'||k==='uOcclusionResidual')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
+        const uniforms=Object.fromEntries(pointUniformNames.map(k=>[k,{value:(k==='uRawStarDisplay'||k==='uEnableLegacySkyPale'||k==='uPhysicalStarMode'||k==='uPointScale'||k==='uStarGain'||k==='uOcclusionEnabled'||k==='uOcclusionResidual')?1:k==='uSkyViewport'?new T.Vector2(1,1):new T.Vector3()}]));
         Object.assign(uniforms,physicalSkyUniforms(T),transferUniforms(T,null,null));
          const material=new T.ShaderMaterial({uniforms,vertexShader:POINT_VERTEX,fragmentShader:POINT_FRAGMENT,depthTest:false,depthWrite:false,toneMapped:false});
         const mesh=new T.Points(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=-100000.75;mesh.visible=false;
@@ -151,6 +151,7 @@ export class MeshRendererB {
   }
   setLightOccluder(shape){this.lightOccluder=shape;if(this.bodyLightUniforms)updateLightOcclusionUniforms(this.bodyLightUniforms,shape);}
   setSkyOccluder(shape){this.skyOccluder=shape;}
+  setRawStarDisplay(enabled){this.rawStarDisplay=Boolean(enabled);}
   setSkyPaleDisabled(disabled){this.disableSkyPale=Boolean(disabled);}
   setAtmosphereEnabled(enabled){this.atmosphereEnabled=Boolean(enabled);}
   createSurface(positions,uvs){return createSurface(positions,uvs);}
@@ -274,7 +275,7 @@ export class MeshRendererB {
     if(!this.sky)return;
     const basis=this.atmosphereEnabled?skyCamera(camera,this.camera.aspect):null;
     const gl=this.renderer.getContext();
-    const state=basis?{...basis,disableSkyPale:this.disableSkyPale,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
+    const state=basis?{...basis,rawStarDisplay:this.rawStarDisplay,disableSkyPale:this.disableSkyPale,occlusion:skyOcclusionState(camera,this.skyOccluder),sun:this.lighting.directional.direction,physicalSky:this.physicalSky,physicalSkyTexture:this.physicalSkyTexture,lightTransfer:this.lightTransfer,transferTexture:this.transferTexture,viewport:[gl.drawingBufferWidth,gl.drawingBufferHeight]}:null;
     this.sky.visible=Boolean(state);this.syncDistantPoints(state);
     if(this.sun)syncDisc(this.sun.material.uniforms,state,this.discRadiance?.sun);
     if(this.moon)syncDisc(this.moon.material.uniforms,state,this.discRadiance?.moon);
