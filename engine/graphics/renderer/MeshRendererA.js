@@ -1,3 +1,4 @@
+import {solarDisplay} from './SolarTransfer.js';
 import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment,createMeshHdrA} from "./MeshHdrA.js";
 import {prepareDiscRadiance,discLocations,bindDisc} from './DiscRadiance.js';
 import {bindSkyTransfer} from './LightTransfer.js';
@@ -309,7 +310,7 @@ export class MeshRendererA {
     if(!old.hdr){
       const gl=this.gl,vs=kind==="sky"?`attribute vec2 aCorner;void main(){gl_Position=vec4(aCorner,1.0,1.0);}`:`attribute vec2 aCorner;uniform vec2 uCenter,uSize;varying vec2 vCorner;void main(){vCorner=aCorner;gl_Position=vec4(uCenter+aCorner*uSize,0.0,1.0);}`;
       const program=makeProgram(gl,vs,kind==="sky"?hdrSkyFragment(fragment):hdrDiscFragment(fragment));
-      const names={center:"uCenter",size:"uSize",horizon:"uHorizon",visible:"uVisible",haloGain:"uHaloGain",halo:"uHalo",sky:"uSky",sun:"uSun"};
+      const names={center:"uCenter",size:"uSize",horizon:"uHorizon",visible:"uVisible",haloGain:"uHaloGain",halo:"uHalo",solarColor:"uSolarColor",solarHaloColor:"uSolarHaloColor",solarHaloScale:"uSolarHaloScale",sky:"uSky",sun:"uSun"};
       old.hdr={program,buffer:old.buffer,corner:gl.getAttribLocation(program,"aCorner"),atmosphere:atmosphereLocations(gl,program),disc:discLocations(gl,program),distant:distantLocations(gl,program),...Object.fromEntries(Object.entries(names).map(([k,v])=>[k,gl.getUniformLocation(program,v)]))};
     }return old.hdr;
   }
@@ -327,7 +328,7 @@ export class MeshRendererA {
     this.sun={program,buffer,disc:discLocations(gl,program),atmosphere:atmosphereLocations(gl,program),corner:gl.getAttribLocation(program,"aCorner"),
       center:gl.getUniformLocation(program,"uCenter"),size:gl.getUniformLocation(program,"uSize"),
       horizon:gl.getUniformLocation(program,"uHorizon"),visible:gl.getUniformLocation(program,"uVisible"),
-       haloGain:gl.getUniformLocation(program,"uHaloGain"),halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
+       solarColor:gl.getUniformLocation(program,"uSolarColor"),solarHaloColor:gl.getUniformLocation(program,"uSolarHaloColor"),solarHaloScale:gl.getUniformLocation(program,"uSolarHaloScale"),haloGain:gl.getUniformLocation(program,"uHaloGain"),halo:gl.getUniformLocation(program,"uHalo"),sky:gl.getUniformLocation(program,"uSky")};
   }
   drawSun(camera,aspect){
     const p=this.lighting===DEFAULT_LIGHTING?null:projectSun(camera,aspect,this.lighting.directional,SUN_HALO,Boolean(this.skyOccluder&&this.atmosphereEnabled));
@@ -339,6 +340,8 @@ export class MeshRendererA {
     bindDisc(gl,s.disc,this.atmosphereState,this.discRadiance?.sun);
     gl.uniform2fv(s.center,p.center);gl.uniform2fv(s.size,p.size);
      gl.uniform3fv(s.horizon,p.horizon);gl.uniform1f(s.visible,p.visible);
+    const solar=solarDisplay(camera,this.skyOccluder,this.lighting.directional.direction);
+    gl.uniform3fv(s.solarColor,solar.rgb);gl.uniform3fv(s.solarHaloColor,solar.halo);gl.uniform1f(s.solarHaloScale,solar.gain);
     gl.uniform1f(s.haloGain,this.sunHaloGain);gl.uniform1f(s.halo,SUN_HALO);gl.uniform3fv(s.sky,skyRgb(this.renderSettings?.background?.color));
     gl.bindBuffer(gl.ARRAY_BUFFER,s.buffer);gl.enableVertexAttribArray(s.corner);
     gl.vertexAttribPointer(s.corner,2,gl.FLOAT,false,0,0);

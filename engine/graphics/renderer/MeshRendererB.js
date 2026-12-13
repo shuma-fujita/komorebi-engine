@@ -1,3 +1,4 @@
+import {solarDisplay} from './SolarTransfer.js';
 import {prepareHdrObserver,hdrSkyFragment,hdrDiscFragment,hdrPointFragment} from './MeshHdrCommon.js';
 import {createMeshHdrB} from './MeshHdrB.js';
 import {prepareDiscRadiance,discUniforms,syncDisc} from './DiscRadiance.js';
@@ -198,7 +199,7 @@ export class MeshRendererB {
     const material=new T.ShaderMaterial({
       uniforms:{...atmosphereUniforms(T),...discUniforms(T),uCenter:{value:new T.Vector2()},uSize:{value:new T.Vector2()},
        uHorizon:{value:new T.Vector3()},uVisible:{value:1},
-        uHaloGain:{value:1},uHalo:{value:SUN_HALO},uSky:{value:new T.Vector3(...skyRgb(this.renderSettings?.background?.color))}},
+        uSolarColor:{value:new T.Vector3(1,.99,.92)},uSolarHaloColor:{value:new T.Vector3(1,.82,.48)},uSolarHaloScale:{value:1},uHaloGain:{value:1},uHalo:{value:SUN_HALO},uSky:{value:new T.Vector3(...skyRgb(this.renderSettings?.background?.color))}},
       vertexShader:`
        uniform vec2 uCenter,uSize;
        varying vec2 vCorner;
@@ -218,6 +219,10 @@ export class MeshRendererB {
       this.sun.material.uniforms.uSize.value.set(...p.size);
        this.sun.material.uniforms.uHorizon.value.set(...p.horizon);
        this.sun.material.uniforms.uVisible.value=p.visible;
+       const solar=solarDisplay(camera,this.skyOccluder,this.lighting.directional.direction);
+       this.sun.material.uniforms.uSolarColor.value.set(...solar.rgb);
+       this.sun.material.uniforms.uSolarHaloColor.value.set(...solar.halo);
+       this.sun.material.uniforms.uSolarHaloScale.value=solar.gain;
        this.sun.material.uniforms.uHaloGain.value=this.sunHaloGain;
     }
   }
