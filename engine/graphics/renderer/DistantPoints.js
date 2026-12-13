@@ -67,6 +67,7 @@ export const POINT_FRAGMENT=`
   highp vec3 base=uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,uAtmosphereSun);
   highp float brightness=max(base.r,max(base.g,base.b))*(uHumanSkyEnabled>0.5?uHumanSkyScale:1.0);
   float contrast=uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
+  if(uHumanSkyEnabled>0.5&&contrast<=0.0)discard;
   vec3 transmission=uPhysicalSkyEnabled>0.5?skyLightTransfer(normalize(vDirection)):vec3(1.0);
   highp vec3 star=vSourceColor*transmission*vStrength*profile*contrast;
   highp vec3 combined=base+star/(uHumanSkyEnabled>0.5?uHumanSkyScale:1.0);

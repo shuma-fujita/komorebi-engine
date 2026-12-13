@@ -6,7 +6,8 @@ const mesh=readFileSync(new URL('../renderer/MeshRendererA.js',import.meta.url),
 test('sky and mesh use the same display function without an extra pass',()=>{
  assert.ok(PHYSICAL_SKY_GLSL.includes(HUMAN_LIGHT_DISPLAY_GLSL));
  assert.ok(mesh.includes('${HUMAN_LIGHT_DISPLAY_GLSL}'));
- assert.ok(mesh.includes('humanSkyDisplay(reflectance*(uAmbientLight+indirectDiffuse(n)+direct*0.3183098861837907))'));
+ assert.ok(mesh.includes('humanSkyDisplay(reflectance*incident)'));
+ assert.ok(mesh.includes('direct*((uHdrObserver||human)?0.3183098861837907:1.0)'));
  assert.ok(mesh.includes('bool human=!uHdrObserver&&uHumanSkyEnabled>0.5'));
 });
 test('human mesh keeps the existing emission and shadow paths',()=>{

@@ -239,13 +239,14 @@ export class MeshRendererA {
         vec3 direct=uDirectionalLight*max(dot(n,uLightDirection),0.0)*sun*bodyLightTransfer(vLightWorldPosition,uLightDirection)+uReflectedLight*max(dot(n,uReflectedDirection),0.0)*moon*bodyLightTransfer(vLightWorldPosition,uReflectedDirection);
         bool human=!uHdrObserver&&uHumanSkyEnabled>0.5;
         if(uHdrObserver)base=emissionSrgbToLinear(base);
-        vec3 lit=base*(uAmbientLight+indirectDiffuse(n)+direct*(uHdrObserver?0.3183098861837907:1.0));
+        vec3 incident=uAmbientLight+indirectDiffuse(n)+direct*((uHdrObserver||human)?0.3183098861837907:1.0);
+        vec3 lit;
         if(human){
           // Input colors use the existing sRGB material convention; keep base
           // unchanged for the existing emission tint path below.
           vec3 reflectance=emissionSrgbToLinear(clamp(base,0.,1.));
-          lit=humanSkyDisplay(reflectance*(uAmbientLight+indirectDiffuse(n)+direct*0.3183098861837907));
-        }
+          lit=humanSkyDisplay(reflectance*incident);
+        }else lit=base*incident;
         if(uEmissionStrength>0.0){
           float coverage=uEmissionFull>0.5?1.0:texture2D(uEmissionMask,vUV).r;
           if(coverage>0.0)lit=uHdrObserver?addSurfaceEmission(lit,base,uEmissionTint,uEmissionStrength,coverage):emissionLinearToSrgb(addSurfaceEmission(emissionSrgbToLinear(clamp(lit,0.0,1.0)),emissionSrgbToLinear(base),uEmissionTint,uEmissionStrength,coverage));
