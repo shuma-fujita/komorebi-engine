@@ -1,3 +1,4 @@
+import {SKY_FUSION_GLSL} from './SkyFusion.js';
 import {SKY_TRANSFER_GLSL,transferKeys} from './LightTransfer.js';
 import {PHYSICAL_SKY_GLSL,physicalSkyKeys} from './PhysicalSky.js';
 import {SKY_OCCLUSION_GLSL,occlusionKeys,skyOcclusionState} from './SkyOcclusion.js';
@@ -56,6 +57,7 @@ export const POINT_FRAGMENT=`
  ${ATMOSPHERE_MODEL_GLSL}
  ${SKY_OCCLUSION_GLSL}
  ${PHYSICAL_SKY_GLSL}
+ ${SKY_FUSION_GLSL}
  ${SKY_TRANSFER_GLSL}
  void main(){
   float r=length(gl_PointCoord*2.0-1.0);
@@ -64,11 +66,11 @@ export const POINT_FRAGMENT=`
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   if(skyOccluded(view))discard;
-  highp vec3 base=uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,uAtmosphereSun);
+  highp vec3 base=atmosphereFusionRadiance(view,uAtmosphereSun);
   highp float brightness=max(base.r,max(base.g,base.b))*(uHumanSkyEnabled>0.5?uHumanSkyScale:1.0);
-  float contrast=uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
+  float contrast=uSkyFusionEnabled>0.5?1.0-smoothstep(0.001,0.045,max(0.0,brightness-0.009)):uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
   if(uHumanSkyEnabled>0.5&&contrast<=0.0)discard;
-  vec3 transmission=uPhysicalSkyEnabled>0.5?skyLightTransfer(normalize(vDirection)):vec3(1.0);
+  vec3 transmission=uPhysicalSkyEnabled>0.5&&uSkyFusionEnabled<0.5?skyLightTransfer(normalize(vDirection)):uSkyFusionEnabled>0.5?vec3(exp(-0.16/(0.12+max(vDirection.y,0.0)))):vec3(1.0);
   highp vec3 star=vSourceColor*transmission*vStrength*profile*contrast;
   highp vec3 combined=base+star/(uHumanSkyEnabled>0.5?uHumanSkyScale:1.0);
   gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);

@@ -1,3 +1,4 @@
+import {SKY_FUSION_GLSL} from './SkyFusion.js';
 import {PHYSICAL_SKY_GLSL,physicalSkyKeys,physicalSkyUniforms,bindPhysicalSky,syncPhysicalSky} from './PhysicalSky.js';
 import {SKY_OCCLUSION_GLSL,occlusionKeys,occlusionUniforms,syncOcclusion,bindOcclusion} from './SkyOcclusion.js';
 import {cameraBasis} from "./RenderPose.js";
@@ -19,7 +20,8 @@ export const ATMOSPHERE_GLSL=`
  ${ATMOSPHERE_MODEL_GLSL}
  ${SKY_OCCLUSION_GLSL}
  ${PHYSICAL_SKY_GLSL}
- highp vec3 atmosphereRadiance(vec3 view,vec3 sun){return uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,sun);}
+ ${SKY_FUSION_GLSL}
+ highp vec3 atmosphereRadiance(vec3 view,vec3 sun){return atmosphereFusionRadiance(view,sun);}
  uniform vec3 uAtmosphereSun;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp;
  uniform vec2 uSkyViewport;
@@ -44,7 +46,7 @@ export const SKY_FRAGMENT=`
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   highp vec3 radiance=atmosphereRadiance(view,uAtmosphereSun);
-  highp vec3 combined=radiance+distantRadiance(view,uPhysicalSkyEnabled>0.5?radiance:radiance-vec3(0.002,0.0035,0.009));
+  highp vec3 combined=radiance+distantRadiance(view,uPhysicalSkyEnabled>0.5&&uSkyFusionEnabled<0.5?radiance:max(vec3(0.0),radiance-vec3(0.002,0.0035,0.009)));
   gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);
  }
 `;

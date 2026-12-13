@@ -32,3 +32,33 @@ export function fusedSkyRadiance(data,solar,view,azimuth){
  return c.map((v,i)=>Math.max(0,mix(v/Math.max(cy,1e-12),sy>1e-12?s[i]/sy:v/Math.max(cy,1e-12),w*confidence)*y));
 }
 export function fusedSkyDisplay(data,solar,view,azimuth){return skyDisplayRgb(fusedSkyRadiance(data,solar,view,azimuth));}
+
+export function skyFusionFrame(data,sun){
+ const solar=Math.asin(clamp(sun[1],-1,1))/rad;
+ if(!data||solar>=15)return null;
+ const g=SKY_FUSION_ANGLES,s=clamp(solar,-90,15),hi=Math.max(1,g.findIndex(x=>x>=s)),lo=hi-1,t=(s-g[lo])/(g[hi]-g[lo]);
+ const pixels=new Float32Array(64*32*4);
+ for(let j=15;j<32;j++)for(let i=0;i<64;i++){
+  const delta=(i+16)%64,x=Math.min(delta,64-delta);
+  for(let c=0;c<3;c++){const a=((lo*17+j-15)*33+x)*3+c,b=((hi*17+j-15)*33+x)*3+c;pixels[(j*64+i)*4+c]=mix(data[a],data[b],t);}
+  pixels[(j*64+i)*4+3]=1;
+ }
+ const n=Math.hypot(sun[0],sun[2]),z=n>1e-8?[-sun[0]/n,0,-sun[2]/n]:[0,0,1],x=[z[2],0,-z[0]];
+ return {fusion:true,exposure:.003,table:{width:64,height:32,basis:[x,[0,1,0],z],copyData:()=>pixels.slice()}};
+}
+export const SKY_FUSION_GLSL=`
+ highp vec3 atmosphereFusionRadiance(highp vec3 view,highp vec3 sun){
+  highp vec3 c=skyRadiance(view,sun);
+  if(uPhysicalSkyEnabled<0.5)return c;
+  if(uSkyFusionEnabled<0.5)return physicalSkyRadiance(view);
+  highp float solar=asin(clamp(sun.y,-1.0,1.0))*57.2957795131;
+  if(solar>=15.0)return c;
+  highp vec3 s=physicalSkyRadiance(vec3(view.x,max(view.y,0.0),view.z));
+  highp vec3 weights=vec3(.2126,.7152,.0722);
+  highp float cy=dot(c,weights),sy=dot(s,weights),w=1.0-smoothstep(3.0,15.0,solar);
+  highp float confidence=smoothstep(0.00000001,0.00001,sy);
+  highp float y=mix(cy,max(sy*8.0,dot(vec3(.002,.0035,.009),weights)),w*.7);
+  highp vec3 cn=c/max(cy,0.000000000001),sn=sy>0.000000000001?s/sy:cn;
+  return max(vec3(0.0),mix(cn,sn,w*confidence)*y);
+ }
+`;

@@ -46,7 +46,7 @@ export function prepareSkyRadiance(input){
  if(!(data instanceof Float32Array)||data.length!==width*height*4||!data.every(Number.isFinite))throw new RangeError('Invalid sky texture');
  const human=input.humanWhite==null?null:humanLightScale(input.humanWhite);
  if(human&&(!(exposure>0)||!Number.isFinite(Math.fround(human.gain/exposure))||Math.fround(human.gain/exposure)===0))throw new RangeError('Invalid human sky storage scale');
- return {width,height,basis,data,exposure,human,horizonMu};
+ return {width,height,basis,data,exposure,human,horizonMu,fusion:input.fusion===true};
 }
 export function sampleSkyRadiance(t,d){
  const x=dot(d,t.basis[0]),y=Math.max(-1,Math.min(1,dot(d,t.basis[1]))),z=dot(d,t.basis[2]);
@@ -72,7 +72,7 @@ export const HUMAN_LIGHT_DISPLAY_GLSL=`
  }
 `;
 export const PHYSICAL_SKY_GLSL=`
- uniform highp float uPhysicalSkyEnabled,uPhysicalSkyExposure;
+ uniform highp float uPhysicalSkyEnabled,uPhysicalSkyExposure,uSkyFusionEnabled;
  uniform highp vec2 uPhysicalSkySize,uPhysicalSkyBoundary;
  uniform highp vec3 uPhysicalSkyX,uPhysicalSkyY,uPhysicalSkyZ;
  uniform sampler2D uPhysicalSkyMap;
@@ -97,7 +97,7 @@ export const PHYSICAL_SKY_GLSL=`
  }
 `;
 export function skyRadianceValues(t){
- return {uHumanSkyEnabled:t?.human?1:0,uHumanSkyScale:t?.human?t.human.gain/t.exposure:1,uHumanSkyCone:t?.human?.cone??1,uHumanSkyFactors:t?.human?.factors??[1,1,1],uPhysicalSkyEnabled:t?1:0,uPhysicalSkyExposure:t?.exposure??1,uPhysicalSkySize:[t?.width??2,t?.height??2],uPhysicalSkyBoundary:[t?.horizonMu!=null?1:0,t?.horizonMu??0],uPhysicalSkyX:t?.basis[0]??[1,0,0],uPhysicalSkyY:t?.basis[1]??[0,1,0],uPhysicalSkyZ:t?.basis[2]??[0,0,1]};
+ return {uHumanSkyEnabled:t?.human?1:0,uHumanSkyScale:t?.human?t.human.gain/t.exposure:1,uHumanSkyCone:t?.human?.cone??1,uHumanSkyFactors:t?.human?.factors??[1,1,1],uPhysicalSkyEnabled:t?1:0,uSkyFusionEnabled:t?.fusion?1:0,uPhysicalSkyExposure:t?.exposure??1,uPhysicalSkySize:[t?.width??2,t?.height??2],uPhysicalSkyBoundary:[t?.horizonMu!=null?1:0,t?.horizonMu??0],uPhysicalSkyX:t?.basis[0]??[1,0,0],uPhysicalSkyY:t?.basis[1]??[0,1,0],uPhysicalSkyZ:t?.basis[2]??[0,0,1]};
 }
 export const physicalSkyKeys=[...Object.keys(skyRadianceValues(null)),'uPhysicalSkyMap'];
 export function rawSkyTexture(gl,t){
