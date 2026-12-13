@@ -8,7 +8,8 @@ export const ATMOSPHERE_PARAMETERS=Object.freeze({
  aerosolColor:Object.freeze([1.0,0.94,0.82]),aerosolTransmission:0.10,
  aerosolBase:0.045,aerosolForward:0.60,aerosolDensity:0.32,forwardPower:8.0
 });
-// Display-only soft shoulder and midtone desaturation, shared by CPU and GLSL.
+// Display-only soft shoulder. Legacy white blend is retained for comparison
+// and the unchanged solar disc transfer; sky defaults to no white blend.
 export const SKY_DISPLAY_PARAMETERS=Object.freeze({knee:0.343,shoulder:0.657,pale:0.12,paleLow:0.009,paleRise:0.336,paleFadeStart:0.577,paleFadeEnd:1.611});
 const p=ATMOSPHERE_PARAMETERS,q=SKY_DISPLAY_PARAMETERS;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -34,7 +35,7 @@ export function solarScatteredRadiance(view,sun){
 export function skyRadiance(view,sun){
  return solarScatteredRadiance(view,sun);
 }
-export function skyDisplayRgb(radiance,{disablePale=false}={}){
+export function skyDisplayRgb(radiance,{disablePale=true}={}){
  const peak=Math.max(0,...radiance),excess=Math.max(0,peak-q.knee);
  const mapped=Math.min(peak,q.knee)+q.shoulder*excess/(q.shoulder+excess);
  const scale=peak>0?mapped/peak:1;
@@ -65,7 +66,7 @@ export const ATMOSPHERE_MODEL_GLSL=`
  vec3 skyRadiance(vec3 view,vec3 sun){
   return solarScatteredRadiance(view,sun);
  }
- uniform float uDisableSkyPale;
+ uniform float uEnableLegacySkyPale;
  vec3 skyDisplayRgb(vec3 radiance){
   float peak=max(0.0,max(radiance.r,max(radiance.g,radiance.b)));
   float excess=max(0.0,peak-${f(q.knee)});

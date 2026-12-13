@@ -28,7 +28,7 @@ export function solarDisplay(camera,shape,direction){
 }
 export function solarDisplayAt(heightM,mu){
  const rgb=sampleSolarTransfer(heightM,mu),relativeY=clamp(Y(rgb)/Y(meta.vacuumRgb));
- const color=skyDisplayRgb(rgb.map(v=>v*.003));
+ const color=skyDisplayRgb(rgb.map(v=>v*.003),{disablePale:false});
  const horizon=-Math.acos(meta.radiusM/(meta.radiusM+heightM));
  return {rgb:color,halo:color,gain:Math.sqrt(relativeY),relativeY,heightM,angleDeg:Math.asin(Math.max(-1,Math.min(1,mu)))*180/Math.PI,horizonDeg:horizon*180/Math.PI};
 }

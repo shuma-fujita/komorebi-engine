@@ -51,13 +51,13 @@ export const SKY_FRAGMENT=`
  }
 `;
 export function atmosphereLocations(gl,program){
- return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled','uDisableSkyPale',...occlusionKeys,...physicalSkyKeys].map(k=>[k,gl.getUniformLocation(program,k)]));
+ return Object.fromEntries(['uAtmosphereSun','uSkyForward','uSkyRight','uSkyUp','uSkyViewport','uAtmosphereEnabled','uEnableLegacySkyPale',...occlusionKeys,...physicalSkyKeys].map(k=>[k,gl.getUniformLocation(program,k)]));
 }
 export function bindAtmosphere(gl,u,state){
  bindOcclusion(gl,u,state?.occlusion);
  bindPhysicalSky(gl,u,state);
  gl.uniform1f(u.uAtmosphereEnabled,state?1:0);
- gl.uniform1f(u.uDisableSkyPale,state?.disableSkyPale?1:0);
+ gl.uniform1f(u.uEnableLegacySkyPale,state?.disableSkyPale===false?1:0);
  if(!state)return;
  gl.uniform3fv(u.uAtmosphereSun,state.sun);
  gl.uniform3fv(u.uSkyForward,state.forward);
@@ -68,13 +68,13 @@ export function bindAtmosphere(gl,u,state){
 export function atmosphereUniforms(T){
  return {...occlusionUniforms(T),...physicalSkyUniforms(T),uAtmosphereSun:{value:new T.Vector3()},uSkyForward:{value:new T.Vector3()},
  uSkyRight:{value:new T.Vector3()},uSkyUp:{value:new T.Vector3()},
- uSkyViewport:{value:new T.Vector2(1,1)},uAtmosphereEnabled:{value:0},uDisableSkyPale:{value:0}};
+ uSkyViewport:{value:new T.Vector2(1,1)},uAtmosphereEnabled:{value:0},uEnableLegacySkyPale:{value:0}};
 }
 export function syncAtmosphere(u,state){
  syncOcclusion(u,state?.occlusion);
  syncPhysicalSky(u,state);
  u.uAtmosphereEnabled.value=state?1:0;
- u.uDisableSkyPale.value=state?.disableSkyPale?1:0;
+ u.uEnableLegacySkyPale.value=state?.disableSkyPale===false?1:0;
  if(!state)return;
  u.uAtmosphereSun.value.set(...state.sun);
  u.uSkyForward.value.set(...state.forward);
