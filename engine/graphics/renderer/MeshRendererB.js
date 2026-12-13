@@ -404,8 +404,7 @@ export class MeshRendererB {
     if(background)material.userData.inlayBackground=background;
     const emission=item.surface?.emission;
     if(emission)material.userData.surfaceEmission={uEmissionStrength:{value:this.nightEmissionEnabled?emission.strength:0},uEmissionFull:{value:emission.full?1:0},uEmissionTint:{value:new this.THREE.Vector3(...emission.tint)},uEmissionMask:{value:emission.mask??null}};
-    // One display grade for every world material, after lighting and before fog.
-    // No additional light, geometry, texture or render pass.
+    // Preserve native material lighting without a backend-specific color grade.
     material.onBeforeCompile=shader=>{
       this.bodyLightUniforms??=lightOcclusionUniforms(this.THREE,this.lightOccluder);
       patchLambertLightOcclusion(shader,this.THREE.ShaderChunk.lights_lambert_pars_fragment,this.bodyLightUniforms,{glsl:LIGHT_TRANSFER_GLSL,uniforms:this.transferUniforms});
@@ -426,20 +425,9 @@ export class MeshRendererB {
           #include <opaque_fragment>`);
       }
       if(this.hdrObserver){shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>','').replace('#include <colorspace_fragment>','').replace('#include <fog_fragment>','');return;}
-      shader.fragmentShader=shader.fragmentShader.replace("#include <tonemapping_fragment>",`
-        // Work in linear RGB; preserve black, keep bright highlights,
-        // and gently deepen midtones without clipping saturated signs.
-        float gradeY=dot(gl_FragColor.rgb,vec3(0.2126,0.7152,0.0722));
-        float gradeGain=0.72+0.28*smoothstep(0.05,0.8,gradeY);
-        vec3 graded=gl_FragColor.rgb*gradeGain;
-        float gradedY=dot(graded,vec3(0.2126,0.7152,0.0722));
-        graded=mix(vec3(gradedY),graded,1.06);
-        float cool=1.0-smoothstep(0.08,0.55,gradeY);
-        gl_FragColor.rgb=max(graded*mix(vec3(1.0),vec3(0.96,0.99,1.035),cool),vec3(0.0));
-        #include <tonemapping_fragment>
-      `);
+
     };
-    material.customProgramCacheKey=()=> (this.hdrObserver?"hdr-":"legacy-")+(background?(emission?"world-grade-v2-emission":"world-grade-v2-inlay"):"world-grade-v2-vertex");
+    material.customProgramCacheKey=()=> (this.hdrObserver?"hdr-":"legacy-")+(background?(emission?"world-native-emission":"world-native-inlay"):"world-native-vertex");
     const mesh=new this.THREE.Mesh(this.geometryFor(item.geometry),material);
     mesh.frustumCulled=false; // Mesh bounds can be offset after a dynamic pose update.
     this.scene.add(mesh);
