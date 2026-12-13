@@ -34,11 +34,11 @@ export function solarScatteredRadiance(view,sun){
 export function skyRadiance(view,sun){
  return solarScatteredRadiance(view,sun);
 }
-export function skyDisplayRgb(radiance){
+export function skyDisplayRgb(radiance,{disablePale=false}={}){
  const peak=Math.max(0,...radiance),excess=Math.max(0,peak-q.knee);
  const mapped=Math.min(peak,q.knee)+q.shoulder*excess/(q.shoulder+excess);
  const scale=peak>0?mapped/peak:1;
- const pale=q.pale*clamp((peak-q.paleLow)/(q.paleRise-q.paleLow),0,1)*(1-smoothstep(q.paleFadeStart,q.paleFadeEnd,peak));
+ const pale=(disablePale?0:q.pale)*clamp((peak-q.paleLow)/(q.paleRise-q.paleLow),0,1)*(1-smoothstep(q.paleFadeStart,q.paleFadeEnd,peak));
  return radiance.map(v=>{const base=Math.sqrt(clamp(v*scale,0,1));return base+(1-base)*pale;});
 }
 const f=n=>Number.isInteger(n)?n.toFixed(1):String(n);
@@ -65,12 +65,13 @@ export const ATMOSPHERE_MODEL_GLSL=`
  vec3 skyRadiance(vec3 view,vec3 sun){
   return solarScatteredRadiance(view,sun);
  }
+ uniform float uDisableSkyPale;
  vec3 skyDisplayRgb(vec3 radiance){
   float peak=max(0.0,max(radiance.r,max(radiance.g,radiance.b)));
   float excess=max(0.0,peak-${f(q.knee)});
   float mapped=min(peak,${f(q.knee)})+${f(q.shoulder)}*excess/(${f(q.shoulder)}+excess);
   float scale=peak>0.0?mapped/peak:1.0;
-  float pale=${f(q.pale)}*clamp((peak-${f(q.paleLow)})/(${f(q.paleRise)}-${f(q.paleLow)}),0.0,1.0)*(1.0-smoothstep(${f(q.paleFadeStart)},${f(q.paleFadeEnd)},peak));
+  float pale=(1.0-uDisableSkyPale)*${f(q.pale)}*clamp((peak-${f(q.paleLow)})/(${f(q.paleRise)}-${f(q.paleLow)}),0.0,1.0)*(1.0-smoothstep(${f(q.paleFadeStart)},${f(q.paleFadeEnd)},peak));
   return mix(sqrt(clamp(radiance*scale,0.0,1.0)),vec3(1.0),pale);
  }
 `;

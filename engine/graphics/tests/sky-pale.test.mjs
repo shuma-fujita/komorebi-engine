@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {skyDisplayRgb} from '../renderer/AtmosphereModel.js';
+test('optional sky desaturation preserves black and default',()=>{assert.deepEqual(skyDisplayRgb([0,0,0],{disablePale:true}),[0,0,0]);const rgb=[.08,.2,.4];assert.deepEqual(skyDisplayRgb(rgb),skyDisplayRgb(rgb,{disablePale:false}));assert.ok(skyDisplayRgb(rgb,{disablePale:true})[0]<skyDisplayRgb(rgb)[0]);});

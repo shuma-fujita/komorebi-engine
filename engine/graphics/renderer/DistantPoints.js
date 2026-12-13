@@ -76,7 +76,7 @@ export const POINT_FRAGMENT=`
   gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);
  }
 `;
-export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uPhysicalStarMode',...occlusionKeys,...physicalSkyKeys,...transferKeys];
+export const pointUniformNames=['uDistantX','uDistantY','uDistantZ','uSkyForward','uSkyRight','uSkyUp','uAtmosphereSun','uPointScale','uSkyViewport','uStarGain','uPhysicalStarMode','uDisableSkyPale',...occlusionKeys,...physicalSkyKeys,...transferKeys];
 export function pointState(state,basis,scale,gain=1){
- return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uPhysicalStarMode:state.physicalSky?1:0,uSkyViewport:state.viewport};
+ return {...(state.occlusion??skyOcclusionState(null,null)),uDistantX:basis[0],uDistantY:basis[1],uDistantZ:basis[2],uSkyForward:state.forward,uSkyRight:state.right,uSkyUp:state.up,uAtmosphereSun:state.sun,uPointScale:scale,uStarGain:gain,uPhysicalStarMode:state.physicalSky?1:0,uDisableSkyPale:state.disableSkyPale?1:0,uSkyViewport:state.viewport};
 }
