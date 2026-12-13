@@ -1,0 +1,34 @@
+// Precomputed solar-only reference, no runtime spectral integration.
+// Sea-level prototype; height is not yet represented.
+import {skyRadiance,skyDisplayRgb} from './AtmosphereModel.js';
+export const SKY_FUSION_ANGLES=Object.freeze([-90,-40,-30,-24,-20,-18,-16,-15.5,-15,-14.5,-14,-13.5,-13,-12.5,-12,-11.75,-11.5,-11.25,-11,-10.75,-10.5,-10.25,-10,-9.75,-9.5,-9.25,-9,-8.75,-8.5,-8.25,-8,-7.75,-7.5,-7.25,-7,-6.875,-6.75,-6.625,-6.5,-6.375,-6.25,-6.125,-6,-5.875,-5.75,-5.625,-5.5,-5.375,-5.25,-5.125,-5,-4.875,-4.75,-4.625,-4.5,-4.375,-4.25,-4.125,-4,-3.875,-3.75,-3.625,-3.5,-3.375,-3.25,-3.125,-3,-2.875,-2.75,-2.625,-2.5,-2.375,-2.25,-2.125,-2,-1.875,-1.75,-1.625,-1.5,-1.375,-1.25,-1.125,-1,-0.875,-0.75,-0.625,-0.5,-0.375,-0.25,-0.125,0,0.125,0.25,0.375,0.5,0.625,0.75,0.875,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4,5,6,8,10,12,15]);
+export const SKY_FUSION_BYTES=787644;
+const rad=Math.PI/180,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const Y=v=>.2126*v[0]+.7152*v[1]+.0722*v[2];
+export function decodeSkyFusionData(buffer){
+ if(!(buffer instanceof ArrayBuffer)||buffer.byteLength!==SKY_FUSION_BYTES)throw Error('Invalid sky fusion data length');
+ const dv=new DataView(buffer),data=new Float32Array(buffer.byteLength/4);
+ for(let i=0;i<data.length;i++){data[i]=dv.getFloat32(i*4,true);if(!Number.isFinite(data[i]))throw Error('Nonfinite sky fusion data');}
+ return data;
+}
+export async function loadSkyFusionData(fetcher=fetch){
+ const r=await fetcher(new URL('./sky-fusion-data/sea-level.bin',import.meta.url));
+ if(!r.ok)throw Error('Sky fusion HTTP '+r.status);
+ return decodeSkyFusionData(await r.arrayBuffer());
+}
+export function sampleSkyFusionReference(data,solar,view,azimuth){
+ const g=SKY_FUSION_ANGLES,s=clamp(solar,-90,15),hi=Math.max(1,g.findIndex(x=>x>=s)),lo=hi-1,t=(s-g[lo])/(g[hi]-g[lo]);
+ const u=clamp(Math.abs(azimuth),0,180)/180*32,v=(Math.sin(clamp(view,0,90)*rad)+1)*15.5-15;
+ const i=Math.min(31,Math.floor(u)),j=Math.min(15,Math.floor(v)),a=u-i,b=v-j;
+ const at=(k,x,y,c)=>data[((k*17+y)*33+x)*3+c];
+ return [0,1,2].map(c=>{const q=(x,y)=>mix(at(lo,x,y,c),at(hi,x,y,c),t);return Math.max(0,mix(mix(q(i,j),q(i+1,j),a),mix(q(i,j+1),q(i+1,j+1),a),b)*.003);});
+}
+export function fusedSkyRadiance(data,solar,view,azimuth){
+ const e=clamp(view,0,90)*rad,a=clamp(Math.abs(azimuth),0,180)*rad,h=clamp(solar,-90,90)*rad;
+ const c=skyRadiance([Math.cos(e)*Math.sin(a),Math.sin(e),-Math.cos(e)*Math.cos(a)],[0,Math.sin(h),-Math.cos(h)]);
+ if(!data||solar>=15)return c;
+ const s=sampleSkyFusionReference(data,solar,view,azimuth),cy=Y(c),sy=Y(s),w=(1-smooth(3,15,solar)),confidence=smooth(1e-8,1e-5,sy),y=mix(cy,Math.max(sy*8,Y([.002,.0035,.009])),w*.7);
+ return c.map((v,i)=>Math.max(0,mix(v/Math.max(cy,1e-12),sy>1e-12?s[i]/sy:v/Math.max(cy,1e-12),w*confidence)*y));
+}
+export function fusedSkyDisplay(data,solar,view,azimuth){return skyDisplayRgb(fusedSkyRadiance(data,solar,view,azimuth));}
