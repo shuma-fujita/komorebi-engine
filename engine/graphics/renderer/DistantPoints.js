@@ -68,7 +68,7 @@ export const POINT_FRAGMENT=`
   if(skyOccluded(view))discard;
   highp vec3 base=atmosphereFusionRadiance(view,uAtmosphereSun);
   highp float brightness=max(base.r,max(base.g,base.b))*(uHumanSkyEnabled>0.5?uHumanSkyScale:1.0);
-  float contrast=uSkyFusionEnabled>0.5?1.0-smoothstep(0.001,0.045,max(0.0,brightness-0.009)):uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
+  float contrast=uPhysicalSkyEnabled>0.5?1.0-smoothstep(0.001,0.045,brightness):1.0;
   if(uHumanSkyEnabled>0.5&&contrast<=0.0)discard;
   vec3 transmission=uPhysicalSkyEnabled>0.5&&uSkyFusionEnabled<0.5?skyLightTransfer(normalize(vDirection)):uSkyFusionEnabled>0.5?vec3(exp(-0.16/(0.12+max(vDirection.y,0.0)))):vec3(1.0);
   highp vec3 star=vSourceColor*transmission*vStrength*profile*contrast;

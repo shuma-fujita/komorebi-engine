@@ -1,14 +1,12 @@
 // One parameter set for CPU sampling and generated GLSL.
 // Radiance is relative linear RGB, not calibrated physical units.
-// The residual night radiance is the existing artistic floor; it is separate
-// from solar scattering so future illumination can choose how to handle it.
+// No artificial night radiance: only incident light contributes.
 export const ATMOSPHERE_PARAMETERS=Object.freeze({
  viewOffset:0.12,sunOffset:0.045,shadowLow:-0.20,shadowHigh:0.045,
  rayleighPhase:0.75,beta:Object.freeze([0.10,0.24,0.53]),
  transmissionScale:0.24,rayleighScale:1.5,
  aerosolColor:Object.freeze([1.0,0.94,0.82]),aerosolTransmission:0.10,
- aerosolBase:0.045,aerosolForward:0.60,aerosolDensity:0.32,forwardPower:8.0,
- nightFloor:Object.freeze([0.002,0.0035,0.009])
+ aerosolBase:0.045,aerosolForward:0.60,aerosolDensity:0.32,forwardPower:8.0
 });
 // Display-only soft shoulder and midtone desaturation, shared by CPU and GLSL.
 export const SKY_DISPLAY_PARAMETERS=Object.freeze({knee:0.343,shoulder:0.657,pale:0.12,paleLow:0.009,paleRise:0.336,paleFadeStart:0.577,paleFadeEnd:1.611});
@@ -34,7 +32,7 @@ export function solarScatteredRadiance(view,sun){
  });
 }
 export function skyRadiance(view,sun){
- return solarScatteredRadiance(view,sun).map((v,i)=>v+p.nightFloor[i]);
+ return solarScatteredRadiance(view,sun);
 }
 export function skyDisplayRgb(radiance){
  const peak=Math.max(0,...radiance),excess=Math.max(0,peak-q.knee);
@@ -65,7 +63,7 @@ export const ATMOSPHERE_MODEL_GLSL=`
   return (rayleigh+aerosol)*sunlit;
  }
  vec3 skyRadiance(vec3 view,vec3 sun){
-  return solarScatteredRadiance(view,sun)+${vec(p.nightFloor)};
+  return solarScatteredRadiance(view,sun);
  }
  vec3 skyDisplayRgb(vec3 radiance){
   float peak=max(0.0,max(radiance.r,max(radiance.g,radiance.b)));

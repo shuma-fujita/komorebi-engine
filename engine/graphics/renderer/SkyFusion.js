@@ -28,8 +28,9 @@ export function fusedSkyRadiance(data,solar,view,azimuth){
  const e=clamp(view,0,90)*rad,a=clamp(Math.abs(azimuth),0,180)*rad,h=clamp(solar,-90,90)*rad;
  const c=skyRadiance([Math.cos(e)*Math.sin(a),Math.sin(e),-Math.cos(e)*Math.cos(a)],[0,Math.sin(h),-Math.cos(h)]);
  if(!data||solar>=15)return c;
- const s=sampleSkyFusionReference(data,solar,view,azimuth),cy=Y(c),sy=Y(s),w=(1-smooth(3,15,solar)),confidence=smooth(1e-8,1e-5,sy),y=mix(cy,Math.max(sy*8,Y([.002,.0035,.009])),w*.7);
- return c.map((v,i)=>Math.max(0,mix(v/Math.max(cy,1e-12),sy>1e-12?s[i]/sy:v/Math.max(cy,1e-12),w*confidence)*y));
+ const s=sampleSkyFusionReference(data,solar,view,azimuth),cy=Y(c),sy=Y(s),w=(1-smooth(3,15,solar)),confidence=smooth(1e-8,1e-5,sy),y=mix(cy,sy*8,w*.7);
+ const cn=cy>1e-12?c.map(v=>v/cy):sy>1e-12?s.map(v=>v/sy):[0,0,0];
+ return cn.map((v,i)=>Math.max(0,mix(v,sy>1e-12?s[i]/sy:v,w*confidence)*y));
 }
 export function fusedSkyDisplay(data,solar,view,azimuth){return skyDisplayRgb(fusedSkyRadiance(data,solar,view,azimuth));}
 
@@ -57,8 +58,8 @@ export const SKY_FUSION_GLSL=`
   highp vec3 weights=vec3(.2126,.7152,.0722);
   highp float cy=dot(c,weights),sy=dot(s,weights),w=1.0-smoothstep(3.0,15.0,solar);
   highp float confidence=smoothstep(0.00000001,0.00001,sy);
-  highp float y=mix(cy,max(sy*8.0,dot(vec3(.002,.0035,.009),weights)),w*.7);
-  highp vec3 cn=c/max(cy,0.000000000001),sn=sy>0.000000000001?s/sy:cn;
+  highp float y=mix(cy,sy*8.0,w*.7);
+  highp vec3 cn=cy>0.000000000001?c/cy:sy>0.000000000001?s/sy:vec3(0.0),sn=sy>0.000000000001?s/sy:cn;
   return max(vec3(0.0),mix(cn,sn,w*confidence)*y);
  }
 `;

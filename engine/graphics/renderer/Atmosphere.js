@@ -46,7 +46,7 @@ export const SKY_FRAGMENT=`
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   highp vec3 radiance=atmosphereRadiance(view,uAtmosphereSun);
-  highp vec3 combined=radiance+distantRadiance(view,uPhysicalSkyEnabled>0.5&&uSkyFusionEnabled<0.5?radiance:max(vec3(0.0),radiance-vec3(0.002,0.0035,0.009)));
+  highp vec3 combined=radiance+distantRadiance(view,radiance);
   gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);
  }
 `;
