@@ -19,7 +19,7 @@ export const ATMOSPHERE_GLSL=`
  ${ATMOSPHERE_MODEL_GLSL}
  ${SKY_OCCLUSION_GLSL}
  ${PHYSICAL_SKY_GLSL}
- vec3 atmosphereRadiance(vec3 view,vec3 sun){return uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,sun);}
+ highp vec3 atmosphereRadiance(vec3 view,vec3 sun){return uPhysicalSkyEnabled>0.5?physicalSkyRadiance(view):skyRadiance(view,sun);}
  uniform vec3 uAtmosphereSun;
  uniform vec3 uSkyForward,uSkyRight,uSkyUp;
  uniform vec2 uSkyViewport;
@@ -32,7 +32,8 @@ export const ATMOSPHERE_GLSL=`
   if(uAtmosphereEnabled<0.5)return fallback;
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
-  return skyDisplayRgb(atmosphereRadiance(view,uAtmosphereSun));
+  highp vec3 L=atmosphereRadiance(view,uAtmosphereSun);
+  return uHumanSkyEnabled>0.5?humanSkyDisplay(L):skyDisplayRgb(L);
  }
 `;
 export const SKY_FRAGMENT=`
@@ -42,8 +43,9 @@ export const SKY_FRAGMENT=`
  void main(){
   vec2 screen=gl_FragCoord.xy/uSkyViewport*2.0-1.0;
   vec3 view=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
-  vec3 radiance=atmosphereRadiance(view,uAtmosphereSun);
-  gl_FragColor=vec4(skyDisplayRgb(radiance+distantRadiance(view,uPhysicalSkyEnabled>0.5?radiance:radiance-vec3(0.002,0.0035,0.009))),1.0);
+  highp vec3 radiance=atmosphereRadiance(view,uAtmosphereSun);
+  highp vec3 combined=radiance+distantRadiance(view,uPhysicalSkyEnabled>0.5?radiance:radiance-vec3(0.002,0.0035,0.009));
+  gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);
  }
 `;
 export function atmosphereLocations(gl,program){

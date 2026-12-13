@@ -7,11 +7,11 @@ export function prepareHdrObserver(input){
 // Both mesh backends stores physical radiance times the existing World input
 // exposure. The final pass removes that scale exactly once.
 export function hdrSkyFragment(source){
- return source.replace('precision mediump float;','precision highp float;').replace(/gl_FragColor=vec4\(skyDisplayRgb\(radiance\+distantRadiance\([^;]+;/,'gl_FragColor=vec4(radiance,1.0);');
+ return source.replace('precision mediump float;','precision highp float;').replace('gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);','gl_FragColor=vec4(radiance,1.0);');
 }
 export function hdrDiscFragment(source){
- return source.replace('precision mediump float;','precision highp float;').replace('return skyDisplayRgb(sky+L*coverage);','return sky+L*coverage;');
+ return source.replace('precision mediump float;','precision highp float;').replace('return uHumanSkyEnabled>0.5?humanSkyDisplay(sky+L*coverage):skyDisplayRgb(sky+L*coverage);','return sky+L*coverage;');
 }
 export function hdrPointFragment(source){
- return source.replace('precision mediump float;','precision highp float;').replace('gl_FragColor=vec4(skyDisplayRgb(base+vSourceColor*transmission*vStrength*profile*contrast),1.0);','gl_FragColor=vec4(vSourceColor*transmission*vStrength,profile);');
+ return source.replace('precision mediump float;','precision highp float;').replace('gl_FragColor=vec4(uHumanSkyEnabled>0.5?humanSkyDisplay(combined):skyDisplayRgb(combined),1.0);','gl_FragColor=vec4(vSourceColor*transmission*vStrength,profile);');
 }

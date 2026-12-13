@@ -1,3 +1,4 @@
+import {humanLightScale} from './HumanLightScale.js';
 import {xyzToLinearRgb} from './SpectralColor.js';
 // A full-sphere radiance texture in a caller-defined orthonormal frame.
 // No time or celestial identity. The supplied spectrum is physical radiance
@@ -31,7 +32,9 @@ export function prepareSkyRadiance(input){
  if(![width,height].every(v=>Number.isInteger(v)&&v>=2&&v<=512)||!Number.isFinite(exposure)||exposure<0)throw new RangeError('Invalid sky radiance settings');
  const data=table.copyData();
  if(!(data instanceof Float32Array)||data.length!==width*height*4||!data.every(Number.isFinite))throw new RangeError('Invalid sky texture');
- return {width,height,basis,data,exposure};
+ const human=input.humanWhite==null?null:humanLightScale(input.humanWhite);
+ if(human&&(!(exposure>0)||!Number.isFinite(Math.fround(human.gain/exposure))||Math.fround(human.gain/exposure)===0))throw new RangeError('Invalid human sky storage scale');
+ return {width,height,basis,data,exposure,human};
 }
 export function sampleSkyRadiance(t,d){
  const x=dot(d,t.basis[0]),y=Math.max(-1,Math.min(1,dot(d,t.basis[1]))),z=dot(d,t.basis[2]);
@@ -45,6 +48,20 @@ export const PHYSICAL_SKY_GLSL=`
  uniform highp vec2 uPhysicalSkySize;
  uniform highp vec3 uPhysicalSkyX,uPhysicalSkyY,uPhysicalSkyZ;
  uniform sampler2D uPhysicalSkyMap;
+ uniform highp float uHumanSkyEnabled,uHumanSkyScale,uHumanSkyCone;
+ uniform highp vec3 uHumanSkyFactors;
+ highp float humanSkySrgb(highp float x){return x<=.0031308?12.92*x:1.055*pow(x,1./2.4)-.055;}
+ highp vec3 humanSkyDisplay(highp vec3 rgb){
+  highp vec3 weights=vec3(.2126,.7152,.0722);
+  highp float l=dot(rgb,weights);
+  highp vec3 x=max(vec3(0.),mix(vec3(l),rgb,uHumanSkyCone)*uHumanSkyFactors*uHumanSkyScale);
+  highp float y=dot(x,weights),p=pow(y,.8),mapped=p/(1.+p);
+  highp vec3 z=x*(y>0.?mapped/y:0.);
+  highp float peak=max(z.r,max(z.g,z.b));
+  highp float sat=peak>1.?clamp((1.-mapped)/(peak-mapped),0.,1.):1.;
+  z=clamp(mix(vec3(mapped),z,sat),0.,1.);
+  return vec3(humanSkySrgb(z.r),humanSkySrgb(z.g),humanSkySrgb(z.b));
+ }
  highp vec3 physicalSkyRadiance(highp vec3 d){
   highp vec3 local=vec3(dot(d,uPhysicalSkyX),dot(d,uPhysicalSkyY),dot(d,uPhysicalSkyZ));
   highp float phi=length(local.xz)>0.000001?atan(local.z,local.x):0.0;
@@ -58,7 +75,7 @@ export const PHYSICAL_SKY_GLSL=`
  }
 `;
 export function skyRadianceValues(t){
- return {uPhysicalSkyEnabled:t?1:0,uPhysicalSkyExposure:t?.exposure??1,uPhysicalSkySize:[t?.width??2,t?.height??2],uPhysicalSkyX:t?.basis[0]??[1,0,0],uPhysicalSkyY:t?.basis[1]??[0,1,0],uPhysicalSkyZ:t?.basis[2]??[0,0,1]};
+ return {uHumanSkyEnabled:t?.human?1:0,uHumanSkyScale:t?.human?t.human.gain/t.exposure:1,uHumanSkyCone:t?.human?.cone??1,uHumanSkyFactors:t?.human?.factors??[1,1,1],uPhysicalSkyEnabled:t?1:0,uPhysicalSkyExposure:t?.exposure??1,uPhysicalSkySize:[t?.width??2,t?.height??2],uPhysicalSkyX:t?.basis[0]??[1,0,0],uPhysicalSkyY:t?.basis[1]??[0,1,0],uPhysicalSkyZ:t?.basis[2]??[0,0,1]};
 }
 export const physicalSkyKeys=[...Object.keys(skyRadianceValues(null)),'uPhysicalSkyMap'];
 export function rawSkyTexture(gl,t){

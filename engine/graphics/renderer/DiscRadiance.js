@@ -9,7 +9,7 @@ export const DISC_RADIANCE_GLSL=`
   highp vec3 d=normalize(uSkyForward+screen.x*uSkyRight+screen.y*uSkyUp);
   highp vec3 sky=physicalSkyRadiance(d);
   highp vec3 L=uDiscRadiance*skyLightTransfer(d)*reflection;
-  return skyDisplayRgb(sky+L*coverage);
+  return uHumanSkyEnabled>0.5?humanSkyDisplay(sky+L*coverage):skyDisplayRgb(sky+L*coverage);
  }
 `;
 export function prepareDiscRadiance(input){
