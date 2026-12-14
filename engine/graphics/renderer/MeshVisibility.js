@@ -83,7 +83,7 @@ function shadowAccept(c,d,receivers){
  };
 }
 export function createMeshVisibility(){
- const local=new WeakMap();let previous=null,tree=null,entries=[],unknown=[],memo=null;
+ const local=new WeakMap();let staticTree=null,dynamicTree=null,staticPrevious=null,dynamicPrevious=null,staticUnknown=[],dynamicUnknown=[],memo=null;
  function bounds(item){
   const g=item.geometry;if(!Object.isFrozen(g)||!Object.isFrozen(g.positions))return null;
   let b=local.get(g);if(!b){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],p=g.positions;for(let i=0;i<p.length;i++){const k=i%3;lo[k]=Math.min(lo[k],p[i]);hi[k]=Math.max(hi[k],p[i]);}b={lo,hi};local.set(g,b);}
@@ -94,14 +94,22 @@ export function createMeshVisibility(){
  function same(a,b){return a.id===b.id&&a.geometry===b.geometry&&a.visible===b.visible&&a.opacity===b.opacity&&a.yaw===b.yaw&&a.castsShadow===b.castsShadow&&a.surface===b.surface&&a.position.every((v,i)=>v===b.position[i])&&(!a.rotation&&!b.rotation||a.rotation&&b.rotation&&a.rotation.every((v,i)=>v===b.rotation[i]));}
  // Contract: objects are normalized immutable snapshot items. External
  // receiver surfaces are retained by caller; unknown bounds disable receiver restriction.
- function select({objects,camera,aspect,width,height,sources=[],extraReceivers=[]}){
+ function select({objects,camera,aspect,width,height,sources=[],extraReceivers=[],staticCount=objects.length}){
   const c=cameraFor(camera,aspect);
   if(!c)return {objects,shadowObjects:[objects,objects],checks:0,cacheHit:0,gridCovered:0};
-  const unchanged=previous&&previous.length===objects.length&&objects.every((o,i)=>same(o,previous[i]));
-  if(!unchanged){entries=[];unknown=[];objects.forEach((item,order)=>{const b=bounds(item);if(b)entries.push({...b,item,order});else unknown.push({item,order});});tree=treeFor(entries);previous=objects;memo=null;}
-  const key=JSON.stringify([camera.eye,camera.target,camera.up,camera.near,camera.fovDegrees,aspect,width,height,sources.map(s=>[s?.intensity,s?.direction])]);
-  if(unchanged&&!unknown.length&&!extraReceivers.length&&memo?.key===key)return {...memo.result,cacheHit:1};
-  const stats={checks:0},framed=[];walk(tree,b=>frustum(b,c),framed,stats);
+  const split=Math.max(0,Math.min(objects.length,staticCount));
+  const fixed=objects.slice(0,split),moving=objects.slice(split);
+  const equal=(a,b)=>b&&a.length===b.length&&a.every((o,i)=>o===b[i]||same(o,b[i]));
+  const staticSame=equal(fixed,staticPrevious),dynamicSame=staticSame&&equal(moving,dynamicPrevious);
+  function build(list,offset){const entries=[],unknown=[];list.forEach((item,i)=>{const order=i+offset,b=bounds(item);if(b)entries.push({...b,item,order});else unknown.push({item,order});});return {tree:treeFor(entries),unknown};}
+  if(!staticSame){const b=build(fixed,0);staticTree=b.tree;staticUnknown=b.unknown;staticPrevious=fixed;}
+  if(!dynamicSame){const b=build(moving,split);dynamicTree=b.tree;dynamicUnknown=b.unknown;dynamicPrevious=moving;}
+  const unchanged=staticSame&&dynamicSame,unknown=[...staticUnknown,...dynamicUnknown];
+  if(!unchanged)memo=null;
+  const walkBoth=(accept,out,stats)=>{walk(staticTree,accept,out,stats);walk(dynamicTree,accept,out,stats);};
+  const key=JSON.stringify([camera.eye,camera.target,camera.up,camera.near,camera.fovDegrees,aspect,width,height,sources.map(s=>[s?.intensity,s?.direction]),Boolean(extraReceivers.length)]);
+  if(unchanged&&!unknown.length&&memo?.key===key)return {...memo.result,cacheHit:1,staticRebuilt:0,dynamicRebuilt:0};
+  const stats={checks:0},framed=[];walkBoth(b=>frustum(b,c),framed,stats);
   const grid=gridFor(framed,c),visible=framed.filter(b=>!hidden(b,c,grid,4/Math.max(1,Math.min(width??1,height??1))));
   const order=list=>list.slice().sort((a,b)=>a.order-b.order).map(e=>objects[e.order]);
   const draw=order([...visible,...unknown]);
@@ -110,12 +118,12 @@ export function createMeshVisibility(){
    if(!source?.intensity||!d||d[1]<=0)return [];
    if(d.length!==3||!d.every(Number.isFinite)||Math.abs(Math.hypot(...d)-1)>1e-5)return objects;
    const receiver=unknown.length||extraReceivers.length?[]:receiverPlanes(framed,d);
-   const list=[];walk(tree,shadowAccept(c,d,receiver),list,stats);
+   const list=[];walkBoth(shadowAccept(c,d,receiver),list,stats);
    return order([...list,...unknown]).filter(castsDirectionalShadow);
   });
-  const result={objects:draw,shadowObjects,checks:stats.checks,cacheHit:0,gridCovered:grid.covered};
-  if(!unknown.length&&!extraReceivers.length)memo={key,result};
+  const result={objects:draw,shadowObjects,checks:stats.checks,cacheHit:0,gridCovered:grid.covered,staticRebuilt:staticSame?0:1,dynamicRebuilt:dynamicSame?0:1};
+  if(!unknown.length)memo={key,result};
   return result;
  }
- return {select,reset(){previous=null;tree=null;entries=[];unknown=[];memo=null;}};
+ return {select,reset(){staticTree=null;dynamicTree=null;staticPrevious=null;dynamicPrevious=null;staticUnknown=[];dynamicUnknown=[];memo=null;}};
 }

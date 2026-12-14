@@ -19,9 +19,21 @@ test('independent light lists and exact state cache invalidation',()=>{
  assert.ok(selector.select({...args,objects:moved}).objects.some(o=>o.id==='behind'));
  assert.equal(selector.select({...args,objects:moved,sources:[{intensity:1,direction:[0,1,0]},null]}).cacheHit,0);
 });
-test('external receivers prevent reuse; selectors are independent',()=>{
+test('external receiver presence changes cache key; selectors are independent',()=>{
  const objects=make([item('front',[0,0,10])]),args={objects,camera,aspect:1,width:400,height:400,sources:[{intensity:1,direction:[0,1,0]},null]};
  const a=createMeshVisibility(),b=createMeshVisibility();a.select(args);
  assert.equal(a.select(args).cacheHit,1);assert.equal(b.select(args).cacheHit,0);
  assert.equal(a.select({...args,extraReceivers:[{}]}).cacheHit,0);
+ assert.equal(a.select({...args,extraReceivers:[{changed:true}]}).cacheHit,1);
+ assert.equal(a.select(args).cacheHit,0);
+});
+
+test('moving objects do not rebuild static tree',()=>{
+ const selector=createMeshVisibility(),objects=make([item('fixed',[0,0,10]),item('actor',[0,0,12])]);
+ const args={objects,camera,aspect:1,width:400,height:400,staticCount:1,sources:[{intensity:1,direction:[0,1,0]}]};
+ assert.equal(selector.select(args).staticRebuilt,1);
+ const moved=make([item('fixed',[0,0,10]),item('actor',[0,0,14])]);
+ const result=selector.select({...args,objects:moved});assert.equal(result.staticRebuilt,0);assert.equal(result.dynamicRebuilt,1);assert.equal(result.cacheHit,0);
+ assert.deepEqual(result.objects.map(o=>o.position),[[0,0,10],[0,0,14]]);
+ assert.equal(selector.select({...args,objects:moved}).cacheHit,1);
 });
