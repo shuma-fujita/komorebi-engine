@@ -6,7 +6,7 @@ import {validateRotation,validateCameraUp} from "./RenderPose.js";
  */
 export const MESH_SNAPSHOT_VERSION = 1;
 
-export function createMeshGeometry({ id, positions, normals, colors, side = 'double' } = {}) {
+export function createMeshGeometry({ id, positions, normals, colors, side = 'double', backOpacity = 0 } = {}) {
   if (typeof id !== "string" || !id) throw new TypeError("Geometry needs a nonempty id");
   for (const [name, data] of Object.entries({positions,normals,colors})) {
     if (!Array.isArray(data) && !(data instanceof Float32Array)) {
@@ -20,10 +20,12 @@ export function createMeshGeometry({ id, positions, normals, colors, side = 'dou
     throw new RangeError("Geometry attribute lengths must match");
   }
   if(side!=='front'&&side!=='double')throw new TypeError('Mesh side must be front or double');
+  if(!Number.isFinite(backOpacity)||backOpacity<0||backOpacity>=.999||(backOpacity>0&&side!=='front'))throw new TypeError('Mesh backOpacity requires front side and 0 <= opacity < .999');
   // Defensive copies: caller may reuse its arrays while the renderers rely on stable geometry.
   return Object.freeze({
     id, vertexCount: positions.length / 3,
     ...(side==='front'?{side}:{}),
+    ...(backOpacity>0?{backOpacity}:{}),
     positions: Object.freeze(Array.from(positions)),
     normals: Object.freeze(Array.from(normals)),
     colors: Object.freeze(Array.from(colors))

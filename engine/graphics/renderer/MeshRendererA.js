@@ -493,8 +493,8 @@ export class MeshRendererA {
 
   draw(object) {
     const gl=this.gl,l=this.location,entry=this.prepare(object.geometry);
-    const front=object.geometry.side==='front'||Boolean(object.surface?.glow);
-    if(this.frontCull!==front){if(front){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}else gl.disable(gl.CULL_FACE);this.frontCull=front;}
+    const side=object.drawSide??(object.geometry.side==='front'||object.surface?.glow?'front':'double');
+    if(this.frontCull!==side){if(side!=='double'){gl.enable(gl.CULL_FACE);gl.cullFace(side==='back'?gl.FRONT:gl.BACK);}else gl.disable(gl.CULL_FACE);this.frontCull=side;}
     const state=this.drawState;
     if(state){state.draw(object,entry,this.nightEmissionEnabled);if(this.performanceSample){this.performanceSample[this.performanceSample.drawPhase]++;this.performanceSample.drawVertices+=entry.count;}return;}
     gl.uniform3fv(l.offset,object.position);
@@ -595,6 +595,7 @@ export class MeshRendererA {
     if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();sample.drawPhase='relightDraws';}
     this.relightOptimizationStatus=this.performanceOptimizeRelight?'state-cache':'legacy';
     if(activeBits&&!this.performanceSkipRelight){
+      this.frontCull=null;
       gl.useProgram(this.program);gl.depthFunc(gl.EQUAL);gl.depthMask(false);
       gl.enable(gl.STENCIL_TEST);gl.stencilMask(0);
       // Cache only redundant draw state during relighting. Preserve geometry, order,
@@ -612,6 +613,7 @@ export class MeshRendererA {
     // Diagnostic volume-only pass must not leave stencil enabled for alpha or the next frame.
     if(activeBits&&this.performanceSkipRelight){gl.disable(gl.STENCIL_TEST);gl.stencilMask(255);gl.depthFunc(gl.LESS);gl.depthMask(true);}
     if(sample){sample.relightMs=performance.now()-mark;mark=performance.now();sample.drawPhase='alphaDraws';}
+    this.frontCull=null;
     const alpha=objects.filter(o=>o.visible&&o.opacity>.005&&o.opacity<.999&&!o.surface?.glow);
     alpha.sort((a,b)=>distanceSquared(cam.eye,b.position)-distanceSquared(cam.eye,a.position));
     gl.depthMask(false);

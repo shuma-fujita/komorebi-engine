@@ -66,3 +66,14 @@ test("mesh geometry can opt into front-only rendering without changing legacy de
  const snapshot=createMeshRenderSnapshot({frameId:1,camera:{eye:[0,0,2],target:[0,0,0]},objects:[{id:'front',geometry:front,position:[0,0,0]}]});
  assert.equal(snapshot.objects[0].geometry.side,'front');
 });
+
+import {frameObjects} from "../renderer/SurfaceGeometry.js";
+test("back opacity uses the same geometry, only behind the face, without changing the front item",()=>{
+ const geometry=createMeshGeometry({id:'ground',positions:[0,0,0,0,0,1,1,0,0],normals:[0,1,0,0,1,0,0,1,0],colors:[1,1,1,1,1,1,1,1,1],side:'front',backOpacity:.2});
+ const item={id:'ground',geometry,position:[0,0,0]};
+ const frame=y=>createMeshRenderSnapshot({frameId:0,camera:{eye:[0,y,0],target:[1,0,0]},objects:[item]});
+ assert.equal(frameObjects(frame(1),[]).length,1);
+ const back=frameObjects(frame(-1),[]);assert.equal(back.length,2);assert.equal(back[0].opacity,1);assert.equal(back[1].opacity,.2);assert.equal(back[1].drawSide,'back');assert.strictEqual(back[1].geometry,geometry);assert.equal(frameObjects(frame(-2),[])[1].id,back[1].id);
+ assert.equal(frameObjects(createMeshRenderSnapshot({frameId:0,camera:{eye:[0,-1,0],target:[1,0,0]},objects:[{...item,geometry:createMeshGeometry({...geometry,id:'ordinary',side:'double',backOpacity:0})}]}),[]).length,1);
+ assert.throws(()=>createMeshGeometry({...geometry,side:'double'}),/backOpacity/);
+});
