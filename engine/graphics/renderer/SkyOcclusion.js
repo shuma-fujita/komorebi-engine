@@ -14,7 +14,8 @@ export const SKY_OCCLUSION_GLSL=`
  uniform highp vec3 uOcclusionOrigin,uOcclusionX,uOcclusionY,uOcclusionZ;
  bool ellipsoidOccluded(highp vec3 origin,highp float residual,highp vec3 d){
   highp float b=dot(origin,d);
-  if(residual < -1e-7)return true;
+  // A virtual camera inside the body can see the sky through its back faces.
+  if(residual < 0.0)return false;
   return b<0.0 && b*b>dot(d,d)*max(0.0,residual);
  }
  highp vec3 occlusionDirection(highp vec3 v){return uOcclusionX*v.x+uOcclusionY*v.y+uOcclusionZ*v.z;}
