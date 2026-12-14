@@ -412,6 +412,11 @@ export class MeshRendererA {
   setSkyGuideTracks(tracks){
     if(!this.gl)throw new Error("Renderer A: initialize before sky guides");
     const gl=this.gl;
+    if(this.skyGuide&&tracks.length===this.skyGuide.buffers.length&&tracks.length){
+      this.skyGuide.project=createSkyGuideProjector(tracks);
+      this.skyGuide.colors=tracks.map(t=>t.color);
+      return;
+    }
     this.releaseSkyGuide();
     const program=makeProgram(gl,`
       attribute vec3 aPosition;

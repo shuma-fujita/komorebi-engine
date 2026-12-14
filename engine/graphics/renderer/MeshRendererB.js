@@ -284,6 +284,11 @@ export class MeshRendererB {
 
   setSkyGuideTracks(tracks){
     if(!this.renderer)throw new Error("Renderer B: initialize before sky guides");
+    if(this.skyGuide&&tracks.length===this.skyGuide.meshes.length&&tracks.length){
+      this.skyGuide.project=createSkyGuideProjector(tracks);
+      tracks.forEach((track,i)=>this.skyGuide.meshes[i].material.uniforms.uGuideColor.value.set(...track.color));
+      return;
+    }
     this.releaseSkyGuide();
     const T=this.THREE;
     const meshes=tracks.map(track=>{
