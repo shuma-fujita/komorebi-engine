@@ -32,16 +32,15 @@ export function createMeshGeometry({ id, positions, normals, colors, side = 'dou
   });
 }
 
-export function createMeshRenderSnapshot({ frameId, camera, objects, shadowObjects } = {}) {
+export function createMeshRenderSnapshot({ frameId, camera, objects } = {}) {
   if (!Number.isSafeInteger(frameId) || frameId < 0) {
     throw new TypeError("MeshSnapshot.frameId must be a nonnegative integer");
   }
   if (!vec3(camera?.eye) || !vec3(camera?.target) || !Array.isArray(objects)) {
     throw new TypeError("MeshSnapshot expects camera vectors and objects");
   }
-  const normalize = list => {
   const ids = new Set();
-  return Object.freeze(list.map(item => {
+  const items = objects.map(item => {
     if (!item || (typeof item.id !== "string" && typeof item.id !== "number") ||
         !vec3(item.position) || !item.geometry || !Object.isFrozen(item.geometry) ||
         !item.geometry.vertexCount || typeof item.geometry.id !== "string") {
@@ -60,14 +59,7 @@ export function createMeshRenderSnapshot({ frameId, camera, objects, shadowObjec
       ...(item.rotation===undefined?{}:{rotation:validateRotation(item.rotation)}),
       opacity,visible:item.visible!==false
     });
-  }));
-  };
-  const items=normalize(objects);
-  // Optional per-light lists of mesh candidates, in directional/reflected order.
-  // Omitted means legacy draw-list behavior; empty means no mesh casters.
-  // Surface candidates are supplied separately by the renderer caller.
-  if(shadowObjects!==undefined&&(!Array.isArray(shadowObjects)||shadowObjects.length!==2||!shadowObjects.every(Array.isArray)))throw new TypeError('shadowObjects requires two mesh lists');
-  const shadows=shadowObjects===undefined?undefined:Object.freeze(shadowObjects.map(normalize));
+  });
   const near=camera.near??.1, far=camera.far??150, fovDegrees=camera.fovDegrees??45;
   if (!Number.isFinite(near)||near<=0||!Number.isFinite(far)||far<=near||
       !Number.isFinite(fovDegrees)||fovDegrees<=0||fovDegrees>=180) {
@@ -80,8 +72,7 @@ export function createMeshRenderSnapshot({ frameId, camera, objects, shadowObjec
       ...(camera.up===undefined?{}:{up:validateCameraUp(camera.up)}),
       fovDegrees,near,far
     }),
-    objects:items,
-    ...(shadows===undefined?{}:{shadowObjects:shadows})
+    objects:Object.freeze(items)
   });
 }
 function vec3(v) {

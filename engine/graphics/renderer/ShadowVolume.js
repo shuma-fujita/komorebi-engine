@@ -1,6 +1,5 @@
 import {itemRotation,inverseRotate} from "./RenderPose.js";
 import { castsDirectionalShadow } from "./ShadowCasters.js";
-export const SHADOW_EXTRUSION=100000;
 export class ShadowVolumePass {
   constructor(gl){
     this.gl=gl;this.volumeCache=new Map();this.shadows=null;
@@ -19,7 +18,7 @@ export class ShadowVolumePass {
       uniform mat3 uRotation;
       void main(){
         vec3 p=uRotation*aVolume.xyz+uOffset;
-        p-=uDirection*(${SHADOW_EXTRUSION.toFixed(1)}*aVolume.w);
+        p-=uDirection*(100000.0*aVolume.w);
         gl_Position=uMatrix*vec4(p,1.0);
       }`,`precision mediump float;void main(){gl_FragColor=vec4(0.0);}`);
     const mark=makeProgram(gl,`attribute vec2 aCorner;void main(){gl_Position=vec4(aCorner,0.0,1.0);}`,
@@ -85,7 +84,7 @@ export class ShadowVolumePass {
   }
 
 
-  releaseGeometry(geometry){const pair=this.volumeCache.get(geometry);if(pair){for(const e of pair)if(e)this.gl.deleteBuffer(e.buffer);this.volumeCache.delete(geometry);return true;}return false;}
+  releaseGeometry(geometry){const pair=this.volumeCache.get(geometry);if(pair){for(const e of pair)if(e)this.gl.deleteBuffer(e.buffer);this.volumeCache.delete(geometry);}}
   dispose(){for(const g of this.volumeCache.keys())this.releaseGeometry(g);this.gl.deleteBuffer(this.quad);this.gl.deleteProgram(this.shadows.program);this.gl.deleteProgram(this.shadows.mark);}
 }
 function compile(gl,type,text){

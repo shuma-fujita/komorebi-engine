@@ -20,7 +20,7 @@ import { ShadowVolumePass } from "./ShadowVolume.js";
 import { createLighting, DEFAULT_LIGHTING } from "./LightingSettings.js";
 import { LIGHTING_GLSL, lightingLocations, bindLighting } from "./LightingBackend.js";
 import { sunDiscBelowHorizon, projectSun, SUN_FRAGMENT, skyRgb, SUN_HALO, sunHaloRadius, DEFAULT_SUN_RADIUS_DEG, sunRadiusDegrees } from "./SunDisplay.js";
-import { createSurface, surfaceItem, frameObjects, frameShadowObjects } from "./SurfaceGeometry.js";
+import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
 import {displayGain} from "./CelestialDisplaySettings.js";
@@ -547,7 +547,7 @@ export class MeshRendererA {
     const matrix=multiply(
       infinitePerspective(cam.fovDegrees*Math.PI/180,aspect,cam.near),view
     );
-    const objects=frameObjects(snapshot,surfaces),shadowObjects=frameShadowObjects(snapshot,surfaces,objects),sample=this.performanceSample;
+    const objects=frameObjects(snapshot,surfaces),sample=this.performanceSample;
     let mark=sample?performance.now():0;
     if(sample){sample.backend='A';sample.drawPhase='normalDraws';sample.objects=objects.length;sample.surfaceMeshes=surfaces.length;}
     gl.stencilMask(255);gl.clearStencil(0);gl.disable(gl.STENCIL_TEST);
@@ -594,7 +594,7 @@ export class MeshRendererA {
     for(let k=0;k<2;k++){
       const source=sources[k];
       if(!this.performanceDisableShadows&&source?.intensity&&(this.lightOcclusion?.uLightOcclusionEnabled||source.direction?.[1]>0)){
-        this.shadowVolumes.markVolumes(shadowObjects[k],matrix,source,k,sample);activeBits|=64<<k;
+        this.shadowVolumes.markVolumes(objects,matrix,source,k,sample);activeBits|=64<<k;
       }
     }
     if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();sample.drawPhase='relightDraws';}
@@ -640,8 +640,8 @@ export class MeshRendererA {
   releaseGeometry(geometry) {
     if(!this.gl)return false;
     const entry=this.buffers.get(geometry);
-    const releasedShadow=this.shadowVolumes?.releaseGeometry(geometry)??false;
-    if(!entry)return releasedShadow;
+    this.shadowVolumes?.releaseGeometry(geometry);
+    if(!entry)return false;
     for(const buffer of Object.values(entry.buffers))this.gl.deleteBuffer(buffer);
     this.buffers.delete(geometry);
     return true;

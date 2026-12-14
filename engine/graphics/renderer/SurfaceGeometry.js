@@ -61,10 +61,3 @@ export function frameObjects(snapshot,surfaces){
  }
  return backs.length?[...items,...backs]:items;
 }
-
-// Independent mesh caster candidates never become normal/relight/alpha draws.
-// Preserve caller-supplied facade surfaces and the legacy route when omitted.
-export function frameShadowObjects(snapshot,surfaces,objects){
- if(snapshot.shadowObjects===undefined)return [objects,objects];
- return snapshot.shadowObjects.map(list=>surfaces.length?[...list,...surfaces]:list);
-}
