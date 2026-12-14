@@ -107,7 +107,25 @@ export function createMeshVisibility(){
   const unchanged=staticSame&&dynamicSame,unknown=[...staticUnknown,...dynamicUnknown];
   if(!unchanged)memo=null;
   const walkBoth=(accept,out,stats)=>{walk(staticTree,accept,out,stats);walk(dynamicTree,accept,out,stats);};
-  const key=JSON.stringify([camera.eye,camera.target,camera.up,camera.near,camera.fovDegrees,aspect,width,height,sources.map(s=>[s?.intensity,s?.direction]),Boolean(extraReceivers.length)]);
+  // External surfaces are not occluders. Their world bounds are only used
+  // as a conservative receiver envelope; invalid geometry disables restriction.
+  let external=null,externalUnknown=false;
+  if(extraReceivers.length){
+   const boxes=[];
+   for(const item of extraReceivers){
+    const g=item?.geometry,p=g?.positions;
+    if(!p?.length||!item.position?.every(Number.isFinite)||item.position.length!==3){externalUnknown=true;break;}
+    const m=itemRotation(item),o=item.position,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<p.length;i+=3)for(let j=0;j<3;j++){
+     const v=m[j]*p[i]+m[j+3]*p[i+1]+m[j+6]*p[i+2]+o[j];
+     lo[j]=Math.min(lo[j],v);hi[j]=Math.max(hi[j],v);
+    }
+    if(!lo.every(Number.isFinite)||!hi.every(Number.isFinite)){externalUnknown=true;break;}
+    const b={lo,hi};if(frustum(b,c))boxes.push(b);
+   }
+   if(boxes.length)external=union(boxes);
+  }
+  const key=JSON.stringify([camera.eye,camera.target,camera.up,camera.near,camera.fovDegrees,aspect,width,height,sources.map(s=>[s?.intensity,s?.direction]),externalUnknown,external]);
   if(unchanged&&!unknown.length&&memo?.key===key)return {...memo.result,cacheHit:1,staticRebuilt:0,dynamicRebuilt:0};
   const stats={checks:0},framed=[];walkBoth(b=>frustum(b,c),framed,stats);
   const grid=gridFor(framed,c),visible=framed.filter(b=>!hidden(b,c,grid,4/Math.max(1,Math.min(width??1,height??1))));
@@ -117,7 +135,7 @@ export function createMeshVisibility(){
    const source=sources[k],d=source?.direction;
    if(!source?.intensity||!d||d[1]<=0)return [];
    if(d.length!==3||!d.every(Number.isFinite)||Math.abs(Math.hypot(...d)-1)>1e-5)return objects;
-   const receiver=unknown.length||extraReceivers.length?[]:receiverPlanes(framed,d);
+   const receiver=unknown.length||externalUnknown?[]:receiverPlanes(external?[...framed,external]:framed,d);
    const list=[];walkBoth(shadowAccept(c,d,receiver),list,stats);
    return order([...list,...unknown]).filter(castsDirectionalShadow);
   });

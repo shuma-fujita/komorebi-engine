@@ -19,7 +19,7 @@ test('independent light lists and exact state cache invalidation',()=>{
  assert.ok(selector.select({...args,objects:moved}).objects.some(o=>o.id==='behind'));
  assert.equal(selector.select({...args,objects:moved,sources:[{intensity:1,direction:[0,1,0]},null]}).cacheHit,0);
 });
-test('external receiver presence changes cache key; selectors are independent',()=>{
+test('unknown external receiver state changes cache key; selectors are independent',()=>{
  const objects=make([item('front',[0,0,10])]),args={objects,camera,aspect:1,width:400,height:400,sources:[{intensity:1,direction:[0,1,0]},null]};
  const a=createMeshVisibility(),b=createMeshVisibility();a.select(args);
  assert.equal(a.select(args).cacheHit,1);assert.equal(b.select(args).cacheHit,0);
@@ -36,4 +36,11 @@ test('moving objects do not rebuild static tree',()=>{
  const result=selector.select({...args,objects:moved});assert.equal(result.staticRebuilt,0);assert.equal(result.dynamicRebuilt,1);assert.equal(result.cacheHit,0);
  assert.deepEqual(result.objects.map(o=>o.position),[[0,0,10],[0,0,14]]);
  assert.equal(selector.select({...args,objects:moved}).cacheHit,1);
+});
+
+test('external receiver bounds invalidate memo when changed',()=>{
+ const selector=createMeshVisibility(),objects=make([item('front',[0,0,10])]),args={objects,camera,aspect:1,width:400,height:400,sources:[{intensity:1,direction:[0,1,0]}]};
+ const surface={geometry:{positions:[-1,0,10,1,0,10,0,3,10]},position:[0,0,0],yaw:0};
+ const first={...args,extraReceivers:[surface]};selector.select(first);assert.equal(selector.select(first).cacheHit,1);
+ surface.geometry.positions[0]=-2;assert.equal(selector.select(first).cacheHit,0);
 });
