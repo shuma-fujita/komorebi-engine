@@ -1,5 +1,6 @@
 import {itemRotation,inverseRotate} from "./RenderPose.js";
 import { castsDirectionalShadow } from "./ShadowCasters.js";
+export const SHADOW_EXTRUSION=100000;
 export class ShadowVolumePass {
   constructor(gl){
     this.gl=gl;this.volumeCache=new Map();this.shadows=null;
@@ -18,7 +19,7 @@ export class ShadowVolumePass {
       uniform mat3 uRotation;
       void main(){
         vec3 p=uRotation*aVolume.xyz+uOffset;
-        p-=uDirection*(100000.0*aVolume.w);
+        p-=uDirection*(${SHADOW_EXTRUSION.toFixed(1)}*aVolume.w);
         gl_Position=uMatrix*vec4(p,1.0);
       }`,`precision mediump float;void main(){gl_FragColor=vec4(0.0);}`);
     const mark=makeProgram(gl,`attribute vec2 aCorner;void main(){gl_Position=vec4(aCorner,0.0,1.0);}`,
