@@ -84,7 +84,7 @@ export class ShadowVolumePass {
   }
 
 
-  releaseGeometry(geometry){const pair=this.volumeCache.get(geometry);if(pair){for(const e of pair)if(e)this.gl.deleteBuffer(e.buffer);this.volumeCache.delete(geometry);}}
+  releaseGeometry(geometry){const pair=this.volumeCache.get(geometry);if(pair){for(const e of pair)if(e)this.gl.deleteBuffer(e.buffer);this.volumeCache.delete(geometry);return true;}return false;}
   dispose(){for(const g of this.volumeCache.keys())this.releaseGeometry(g);this.gl.deleteBuffer(this.quad);this.gl.deleteProgram(this.shadows.program);this.gl.deleteProgram(this.shadows.mark);}
 }
 function compile(gl,type,text){

@@ -19,7 +19,7 @@ import { ShadowVolumePass } from "./ShadowVolume.js";
 import { createLighting, DEFAULT_LIGHTING } from "./LightingSettings.js";
 import { createSceneLights, syncSceneLights, litMaterial } from "./LightingBackend.js";
 import { sunDiscBelowHorizon, projectSun, skyRgb, SUN_HALO, SUN_FRAGMENT, sunHaloRadius, DEFAULT_SUN_RADIUS_DEG, sunRadiusDegrees } from "./SunDisplay.js";
-import { createSurface, surfaceItem, frameObjects } from "./SurfaceGeometry.js";
+import { createSurface, surfaceItem, frameObjects, frameShadowObjects } from "./SurfaceGeometry.js";
 import { EMISSION_GLSL, GLOW_GLSL } from "./SurfaceEmission.js";
 import { createMoon, projectMoon, MOON_FRAGMENT } from "./MoonDisplay.js";
 import {displayGain} from "./CelestialDisplaySettings.js";
@@ -442,7 +442,7 @@ export class MeshRendererB {
     return mesh;
   }
 
-  renderVolumes(objects){
+  renderVolumes(objects,shadowObjects=[objects,objects]){
     const T=this.THREE,r=this.renderer,gl=r.getContext(),camera=this.camera;
     const background=[this.sky,this.distantPoints,...(this.skyGuide?.meshes??[]),this.sun,this.moon].filter(Boolean);
     const skyVisibility=background.map(m=>m.visible);
@@ -465,7 +465,7 @@ export class MeshRendererB {
       const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements;
       r.resetState();this.hdrRuntime?.rebind();
       for(let k=0;k<2;k++)if(!this.performanceDisableShadows&&sources[k]?.intensity&&(this.lightOccluder||sources[k].direction?.[1]>0)){
-        this.shadowVolumes.markVolumes(objects,matrix,sources[k],k,sample);bits|=64<<k;
+        this.shadowVolumes.markVolumes(shadowObjects[k],matrix,sources[k],k,sample);bits|=64<<k;
       }
       r.resetState();this.hdrRuntime?.rebind();
       if(sample){sample.shadowMs=performance.now()-mark;mark=performance.now();}
@@ -521,7 +521,7 @@ export class MeshRendererB {
     if(this.hdrObserver){for(const m of this.skyGuide?.meshes??[])m.visible=false;}else{for(const m of this.skyGuide?.meshes??[])m.visible=true;this.updateSkyGuide(snapshot.camera);}
     this.updateSun(snapshot.camera);
     this.updateMoon(snapshot.camera);
-    const objects=frameObjects(snapshot,surfaces);
+    const objects=frameObjects(snapshot,surfaces),shadowObjects=frameShadowObjects(snapshot,surfaces,objects);
     if(sample){sample.objects=objects.length;sample.surfaceMeshes=surfaces.length;}
     const active=new Set();
     for(const item of objects){
@@ -561,11 +561,11 @@ export class MeshRendererB {
       this.scene.remove(mesh);mesh.material.dispose();this.meshes.delete(id);
     }
     if(sample)sample.meshUpdateMs=performance.now()-started;
-    if(!this.hdrObserver)this.renderVolumes(objects);
+    if(!this.hdrObserver)this.renderVolumes(objects,shadowObjects);
     else{
       this.validateHdrFrame();const r=this.renderer,gl=r.getContext(),previous=r.getRenderTarget(),fog=this.scene.fog,clear=r.getClearColor(new this.THREE.Color()).clone(),alpha=r.getClearAlpha();
       if(!this.hdrRuntime)this.hdrRuntime=createMeshHdrB(this.THREE,r,this.hdrObserver);
-      try{this.scene.fog=null;r.setClearColor(0,1);this.hdrRuntime.begin(gl.drawingBufferWidth,gl.drawingBufferHeight);this.renderVolumes(objects);this.hdrStatus=this.hdrRuntime.finish(performance.now());}
+      try{this.scene.fog=null;r.setClearColor(0,1);this.hdrRuntime.begin(gl.drawingBufferWidth,gl.drawingBufferHeight);this.renderVolumes(objects,shadowObjects);this.hdrStatus=this.hdrRuntime.finish(performance.now());}
       finally{r.setRenderTarget(previous);r.setClearColor(clear,alpha);this.scene.fog=fog;}
     }
     this.lastFrameId=snapshot.frameId;
@@ -575,7 +575,7 @@ export class MeshRendererB {
   // The caller can retry after a render has reconciled its replacement.
   releaseGeometry(descriptor) {
     const geometry=this.geometries.get(descriptor);
-    if(!geometry)return false;
+    if(!geometry)return this.shadowVolumes?.releaseGeometry(descriptor)??false;
     for(const mesh of this.meshes.values()){
       if(mesh.geometry===geometry||mesh.userData.geometryDescriptor===descriptor)return false;
     }
